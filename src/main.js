@@ -16,7 +16,7 @@ import {compilerControls} from './controls.js';
 import {workerCall} from './worker-client.js';
 const $=id=>document.getElementById(id);
 let files=defaultFiles(), tabs=['main.c'], active='main.c', db, result, pane='code', job, backend, vmAvailable=false, shellWorker, timer, command='';
-const selection=compilerControls(invalidate);
+const selection=compilerControls(()=>isWasm(files.get(active))?controls():invalidate());
 let inspection,dirty=false;
 const vmBase=new URL('./toolchain/',document.baseURI).href;
 function vmWorker(){return new Worker(new URL('./vm-worker.js',import.meta.url),{type:'module'});}
@@ -162,7 +162,7 @@ async function discover(){
 function toBase64(bytes){let text='';for(let i=0;i<bytes.length;i+=32768)text+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(text);}
 function fromBase64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0));}
 function controls() {
-  const t=selection(),data=files.get(active),wasmFile=data&&isWasm(data);
+  const t=selection(),data=files.get(active),wasmFile=isWasm(data);
   const canRun=wasmFile||t.os==='wasm'||(t.os==='native'&&(backend?backend.allowNativeRun:vmAvailable));
   $('configure').firstElementChild.textContent=t.os==='wasm'?t.arch:t.os==='native'?'Native':t.os+' · '+t.arch;
   $('build').disabled=!!job||!!shellWorker||!data;
@@ -183,6 +183,7 @@ function invalidate() {
 }
 async function build(run=false) {
   if(job||shellWorker||!files.has(active))return;
+  if(command){command='';term.write('\r\n');}
   showPanel('output');
   const path=active, data=snapshot().get(path), preset=selection();
   const target=preset.id, flags=preset.flags;
@@ -221,8 +222,10 @@ async function build(run=false) {
         r.disassembly=analysis.text;r.functions=analysis.exports;
       }catch(e){if(signal.aborted)throw e;log('Inspection: '+e.message);}
       if(run){
-        const x=await wasm('run',r.bytes,signal,/\.py$/i.test(path)?'run':undefined);
-        r.runMs=x.runMs;log(x.text);
+        try{
+          const x=await wasm('run',r.bytes,signal,/\.py$/i.test(path)?'run':undefined);
+          r.runMs=x.runMs;log(x.text);
+        }catch(e){if(signal.aborted)throw e;log('Run: '+e.message);}
       }
     }
     if(!signal.aborted){
@@ -235,13 +238,17 @@ async function build(run=false) {
 $('build').onclick=()=>build();
 $('run').onclick=()=>build(true);
 $('stop').onclick=()=>job?.abort();
-$('clear').onclick=()=>{term.clear();command='';if(!shellWorker&&!job)term.write('cf> ');};
+$('clear').onclick=()=>{
+  term.clear();
+  if(!shellWorker&&!job){command='';term.write('\r\x1b[2Kcf> ');}
+};
 function closeShell(){
   shellWorker?.terminate();shellWorker=null;
   $('keys').hidden=true;
   $('shell').textContent='Linux shell';
   // Leave full-screen programs and restore the cursor when closing a running shell.
-  term.write('\x1b[?1049l\x1b[!p\x1b[?25h\r\ncf> ');controls();
+  if(term.buffer.active.type==='alternate')term.write('\x1b[?1049l');
+  term.write('\x1b[!p\x1b[?25h\r\ncf> ');controls();
 }
 $('shell').onclick=()=>{
   if(shellWorker)return closeShell();
@@ -267,7 +274,7 @@ function queryR2(cmd) {
 }
 term.onData(data=>{
   if(shellWorker){shellWorker.postMessage({input:shellInput(data)});return;}
-  if(job)return;
+  if(job||data.startsWith('\x1b'))return;
   for(const char of data){
     if(char==='\r'){
       term.write('\r\n');const cmd=command.trim();command='';
@@ -278,6 +285,8 @@ term.onData(data=>{
       else if(cmd==='r2'||cmd==='help'||cmd==='')log('Commands: build, run, ls, clear, help. Local r2: afl, pdf, pdc (last build).');
       else log('Unknown command: '+cmd);
       term.write('cf> ');
+    }else if(char==='\x03'){
+      command='';term.write('^C\r\ncf> ');
     }else if(char==='\u007f'){
       if(command){command=command.slice(0,-1);term.write('\b \b');}
     }else if(char>=' '&&char<='~'&&command.length<256){command+=char;term.write(char);}

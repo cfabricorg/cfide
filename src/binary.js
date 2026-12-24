@@ -7,7 +7,7 @@ export function hex(bytes, max = 65536) {
   if (bytes.length > max) lines.push('… preview truncated; download for complete binary');
   return lines.join('\n');
 }
-export function isWasm(bytes) { return bytes.length >= 8 && bytes[0]===0 && bytes[1]===97 && bytes[2]===115 && bytes[3]===109; }
+export function isWasm(bytes) { return bytes?.length >= 8 && bytes[0]===0 && bytes[1]===97 && bytes[2]===115 && bytes[3]===109; }
 export async function wasmText(bytes) {
   const {default:Wabt} = await import('wabt');
   const wabt = await Wabt();

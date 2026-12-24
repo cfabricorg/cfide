@@ -26,6 +26,11 @@ try {
   await editor.focus();
   await page.keyboard.press('Control+Home');
   await page.keyboard.press('Delete');
+  await page.locator('#terminal .xterm').click();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.type('ls');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('examples/sum.py'));
   await page.getByRole('button',{name:'Run',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#metrics').textContent.includes('Run'));
   assert.match(await page.locator('#analysis').innerText(),/\(module/);
@@ -72,5 +77,12 @@ try {
   await page.locator('#file-input').setInputFiles([file,file]);
   await page.waitForFunction(()=>document.querySelector('#file-status').innerText.includes('Duplicate import'));
   assert.equal(await page.locator('#tree [aria-label="library.wasm"]').count(),0);
+  await page.locator('#file-input').setInputFiles(file);
+  await page.waitForFunction(()=>document.querySelector('#metrics').textContent.includes('Wasm · imported'));
+  await page.locator('#run').click();
+  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('No main'));
+  await page.locator('#panels [data-view=inspect]').click();
+  assert.ok(await page.locator('#download').isVisible());
+  assert.match(await page.locator('#metrics').innerText(),/8 B/);
   assert.deepEqual(errors,[]);console.log('Browser smoke: real build/run, WAT/hex, import/persistence, mobile layout');
 } finally {await browser.close();await new Promise(ok=>server.close(ok));}
