@@ -158,6 +158,31 @@ async function importFiles(list){
     if(!shellWorker)log(`Imported ${entries.size} files`);
   }catch(e){fileError(e);}
 }
+$('url').onclick=async()=>{
+  const value=prompt('HTTPS URL of a source file or ZIP');
+  if(!value)return;
+  $('url').disabled=true;
+  $('file-status').textContent='Downloading…';
+  try{
+    const url=new URL(value);
+    const name=decodeURIComponent(url.pathname.split('/').at(-1));
+    if(url.protocol!=='https:'||!validPath(name)||name.includes('/'))throw Error('Use an HTTPS URL ending in a filename.');
+    const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(30000)});
+    if(!response.ok||!response.body)throw Error('Download failed (HTTP '+response.status+').');
+    const reader=response.body.getReader(),chunks=[];
+    let size=0;
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)break;
+      size+=value.length;
+      if(size>MAX_BYTES){await reader.cancel();throw Error('Download exceeds 16 MiB');}
+      chunks.push(value);
+    }
+    $('file-status').textContent='';
+    await importFiles([new File(chunks,name)]);
+  }catch(e){fileError(e instanceof TypeError?Error('Check the URL and whether the server allows cross-origin downloads (CORS).'):e);}
+  finally{$('url').disabled=false;}
+};
 function download(name,data,type='application/octet-stream'){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 $('import').onclick=()=>$('file-input').click();$('file-input').onchange=e=>{importFiles([...e.target.files]);e.target.value='';};$('export').onclick=()=>{try{download('cfide-project.zip',pack(snapshot()),'application/zip');}catch(e){fileError(e);}};
 $('new-file').onclick=()=>{const name=prompt('Project-relative path','new.c');if(name===null)return;try{if(!validPath(name)||files.has(name))throw Error('Invalid or already existing file path');add([[name,new Uint8Array()]]);}catch(e){fileError(e);}};

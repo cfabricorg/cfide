@@ -86,6 +86,13 @@ try {
   await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Letter?'));
   await page.keyboard.type('A');await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Got A'));
+  await page.click('#panels [data-view=files]');
+  const url='https://example.org/hello.pl';
+  await page.route(url,r=>r.fulfill({body:'print 123;',headers:{'Access-Control-Allow-Origin':'*'}}));
+  page.once('dialog',d=>d.accept(url));
+  await page.click('#url');
+  await page.waitForFunction(()=>document.querySelector('#path').textContent==='hello.pl');
+  assert.match(await editor.innerText(),/print 123/);
   const file={name:'library.wasm',mimeType:'application/wasm',buffer:Buffer.from([0,97,115,109,1,0,0,0])};
   await page.locator('#file-input').setInputFiles([file,file]);
   await page.waitForFunction(()=>document.querySelector('#file-status').innerText.includes('Duplicate import'));
