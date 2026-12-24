@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {targets,resolveBuild,allowed} from '../src/targets.js';
+import {targets,resolveBuild,allowed,checkArtifact} from '../src/targets.js';
 import {buildProject} from '../server/build.mjs';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync,writeFileSync,rmSync,statSync} from 'node:fs';
+import {mkdtempSync,writeFileSync,rmSync,statSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 
@@ -21,19 +21,27 @@ test('only allow the selected target’s switches and runnable modes',()=>{
   assert.throws(()=>resolveBuild({target:'windows/rv64/Executable'}),/target/);
   assert.throws(()=>resolveBuild({target:'native',flags:'-g'}),/option/);
 });
+test('a raw MSX-DOS program must not be offered as a disk image',()=>{
+  const com=Uint8Array.of(0x21,0x2a,0,0xc9);
+  assert.throws(()=>checkArtifact(targets.get('retro/msx2/MSX-DOS disk'),com),/MSX-DOS COM/);
+  checkArtifact(targets.get('retro/msx2/MSX-DOS COM'),com);
+});
 test('emit each preset with default and combined flags',{skip:!cf},t=>{
   const cwd=mkdtempSync(join(tmpdir(),'cfide-matrix-'));
   t.after(()=>rmSync(cwd,{recursive:true,force:true}));
   writeFileSync(join(cwd,'main.c'),source);
+  writeFileSync(join(cwd,'disk.c'),'int f(int x){return x*6;} int main(void){return f(42);}');
   for(const preset of targets.values()){
     if(preset.arch==='n64')continue; // Requires external IPL3.
     for(const flags of [undefined,allowed(preset)]){
       const {args,name}=resolveBuild({target:preset.id,flags});
       const path=join(cwd,name);
       rmSync(path,{force:true});
-      const r=spawnSync(cf,[...args,'-I','.','-o',name,'./main.c'],{cwd,timeout:10000,encoding:'utf8'});
+      const input=name.endsWith('.dsk')?'./disk.c':'./main.c';
+      const r=spawnSync(cf,[...args,'-I','.','-o',name,input],{cwd,timeout:10000,encoding:'utf8'});
       assert.equal(r.status,0,[preset.id,...args,r.error||r.stderr].join(' '));
       assert.ok(statSync(path).size,preset.id);
+      if(name.endsWith('.dsk'))checkArtifact(preset,readFileSync(path));
     }
   }
 });

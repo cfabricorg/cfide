@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import {join, dirname} from 'node:path';
 import {performance} from 'node:perf_hooks';
 import {validate} from '../src/project.js';
-import {resolveBuild} from '../src/targets.js';
+import {resolveBuild,checkArtifact} from '../src/targets.js';
 const OUTPUT_LIMIT=1024*1024;
 export function processRun(exe,args,{cwd,signal,timeout=30000}={}) {
   return new Promise((resolve,reject)=>{
@@ -44,7 +44,9 @@ export async function buildProject(request,{cf='cfabric',r2='r2',allowNativeRun=
     const {size}=await stat(out);
     if(!size)throw Error('Compiler produced an empty file');
     if(size>16*1024*1024)throw Error('Generated file exceeds 16 MiB');
-    const binary=(await readFile(out)).toString('base64');
+    const bytes=await readFile(out);
+    checkArtifact({arch,name},bytes);
+    const binary=bytes.toString('base64');
     const mode=os==='wasm'?'Native compiler → Wasm':os==='native'?'Native compiler / host':arch+' · '+os+' · '+format;
     const result={name,binary,mode,buildMs:compilation.ms,output:compilation.output};
     if(os!=='wasm'&&!text){

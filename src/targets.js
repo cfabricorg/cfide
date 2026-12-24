@@ -46,7 +46,7 @@ for (const arch of [...cpu64,...cpu32,'mipsel','xtensa','sh2','s390x','pdp11','6
 for (const [arch,formats] of Object.entries({
   6502:{prg:'C64',a1:'Apple I',mon:'Apple I monitor',a2:'Apple II',ssd:'BBC Micro',xex:'Atari 800',nes:'NES',bin:'Raw'},
   65816:{sfc:'SNES'},6809:{vec:'Vectrex'},z80:{com:'CP/M',sna:'Spectrum',rom:'MSX'},
-  cpc:{sna:'CPC snapshot',dsk:'CPC disk'},msx2:{rom:'MSX2',dsk:'MSX-DOS'},gb:{gb:'Game Boy'},
+  cpc:{sna:'CPC snapshot',dsk:'CPC disk'},msx2:{rom:'MSX2',dsk:'MSX-DOS disk',com:'MSX-DOS COM'},gb:{gb:'Game Boy'},
   ps1:{exe:'PlayStation'},n64:{z64:'Nintendo 64'},genesis:{bin:'Mega Drive'},saturn:{ss:'Saturn ROM',iso:'Saturn CD'}
 })) {
   for (const [ext,format] of Object.entries(formats)) {
@@ -89,4 +89,11 @@ export function resolveBuild({target,flags,run}) {
   if (!Array.isArray(flags)||flags.length>options.length||flags.some(f=>!options.includes(f))) throw Error('Invalid compiler option');
   const selected=switches.filter(f=>flags.includes(f));
   return {...t,flags:selected,args:[...t.args,...selected],mask:selected.reduce((n,f)=>n|(1<<switches.indexOf(f)),0)};
+}
+
+// cfabric#23: the console fast path may emit only the COM payload for a disk.
+export function checkArtifact({arch,name},bytes) {
+  if(arch==='msx2' && name.endsWith('.dsk') &&
+     (bytes.length<512 || bytes.length%512 || bytes[11]!==0 || bytes[12]!==2))
+    throw Error('CFabric did not produce an MSX-DOS disk. Select MSX-DOS COM for the raw program (cfabric#23).');
 }

@@ -1,5 +1,5 @@
 import {validate, encoder, MAX_BYTES} from './project.js';
-import {resolveBuild} from './targets.js';
+import {resolveBuild,checkArtifact} from './targets.js';
 const HEADER=512, EXCHANGE=20*1024*1024;
 const decoder=new TextDecoder();
 function request(files,path,preset,run){
@@ -51,7 +51,7 @@ self.onmessage=async({data})=>{
         instance._cfvm_input(p,cmd.length);instance._free(p);t0=performance.now();
       }
       if(shell)self.postMessage({ready:true});}
-      if(!shell&&started){const header=instance.HEAPU8.subarray(x,x+HEADER);if(header[0]===67&&header[1]===70&&header[2]===82&&header[3]===49){const view=new DataView(header.buffer,header.byteOffset,HEADER),status=view.getUint32(4,true),size=view.getUint32(8,true);if(status||!size||size>MAX_BYTES)throw Error('Guest build failed (status '+status+', compiler exit '+view.getUint32(32,true)+')');const bytes=instance.HEAPU8.slice(x+HEADER,x+HEADER+size);self.postMessage({bytes,name:preset.os==='native'?'program.rv64':preset.name,mode:'Emulated RV64 compiler → '+preset.arch+' · '+preset.os,guestWallMs:performance.now()-t0,guestBuildMs:Number(view.getBigUint64(16,true))/1e6,guestRunMs:run&&preset.os==='native'?Number(view.getBigUint64(24,true))/1e6:undefined,exit:view.getUint32(32,true)},[bytes.buffer]);return;}}
+      if(!shell&&started){const header=instance.HEAPU8.subarray(x,x+HEADER);if(header[0]===67&&header[1]===70&&header[2]===82&&header[3]===49){const view=new DataView(header.buffer,header.byteOffset,HEADER),status=view.getUint32(4,true),size=view.getUint32(8,true);if(status||!size||size>MAX_BYTES)throw Error('Guest build failed (status '+status+', compiler exit '+view.getUint32(32,true)+')');const bytes=instance.HEAPU8.slice(x+HEADER,x+HEADER+size);checkArtifact(preset,bytes);self.postMessage({bytes,name:preset.os==='native'?'program.rv64':preset.name,mode:'Emulated RV64 compiler → '+preset.arch+' · '+preset.os,guestWallMs:performance.now()-t0,guestBuildMs:Number(view.getBigUint64(16,true))/1e6,guestRunMs:run&&preset.os==='native'?Number(view.getBigUint64(24,true))/1e6:undefined,exit:view.getUint32(32,true)},[bytes.buffer]);return;}}
       setTimeout(step,0);
     }catch(e){self.postMessage({error:e.message});}}
     step();
