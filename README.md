@@ -23,11 +23,19 @@ CFABRIC=/absolute/path/to/cfabric npm start
 
 Select a source file, choose a target and press **Build** or **Run**. Native execution is off by default; enable only for projects you trust with `npm start -- --allow-native-run`. The local bridge is not a sandbox: compiler includes, native programs and toolchain dependencies may access host resources as your user. Never expose the bridge on a public interface. It serves only loopback, checks origin/host and a per-launch session token, takes no arbitrary shell commands and builds snapshots in temporary directories. The project is saved in browser IndexedDB; ZIP export is a portable backup.
 
+## Cross-compiling and inspecting output
+
+Choose **Platform**, **Architecture**, **Output** and **Flags**. The command above the editor follows the selection. For example, choose Linux → rv64 → Object to inspect a RISC-V object, Windows → arm64 → Executable for a PE or Other outputs → LLVM for readable IR. Cross targets are build/download only. Run is for WebAssembly and the selected native host (including the RV64 guest).
+
+The local bridge and VM share the presets in `src/targets.js`. They cover hosted executables, objects and libraries, bare metal, retro images, Wasm/WASI, JVM, LLVM, Verilog and GPU source. The list is curated for the pinned compiler. Some outputs need specific source languages or an external input (Nintendo 64 requires `ipl3.z64` in the project root). No arbitrary CLI arguments. Rebuild VM assets after updating the catalogue or guest protocol.
+
+With `r2` on the local server's PATH, type `afl`, `pdf` or `pdc` at the `cf>` prompt after building machine code. An optional `r2 ` prefix works too. These show cached function names, disassembly and pseudocode from one analysis of the current build. The console never forwards user commands to the host. For a full interactive r2 session in the browser guest, set `R2_RV64` to an executable, self-contained static RV64 Linux radare2 binary when running `vm/prepare.sh`. Open **Linux shell** after building and run `r2 /tmp/program`. The default image does not bundle radare2.
+
 ## Static browser compiler and Linux shell (optional)
 
 Prepare the RISC-V toolchain once, then serve the generated `dist/` directory from any static web server. Compilation and native RV64 execution occur in an isolated TinyEMU Linux guest inside a Web Worker; CFabric-generated Wasm runs separately in the browser's own WebAssembly engine. No compiler server or external service is contacted. The toolchain is lazy loaded on the first action (about 9 MB of assets); the VM has 384 MiB guest RAM, so this is not yet a low-memory mobile solution. The editor works without the VM.
 
-Prerequisites on a Linux build host: GNU make, a RISC-V 64-bit Linux cross compiler (tested with [Bootlin GCC 12.3 glibc](https://toolchains.bootlin.com/downloads/releases/toolchains/riscv64-lp64d/tarballs/)), Emscripten 4.0.22, e2fsprogs, curl, gzip, and Git. Use separate source checkouts and preserve the cross compiler's executable basename (Bootlin uses wrapper symlinks).
+Prerequisites on a Linux build host: Node 22+, GNU make, a RISC-V 64-bit Linux cross compiler (tested with [Bootlin GCC 12.3 glibc](https://toolchains.bootlin.com/downloads/releases/toolchains/riscv64-lp64d/tarballs/)), Emscripten 4.0.22, e2fsprogs, curl, gzip, and Git. Use separate source checkouts and preserve the cross compiler's executable basename (Bootlin uses wrapper symlinks).
 
 ```sh
 git clone https://github.com/cfabricorg/cfabric.git /tmp/cfide-cfabric
@@ -41,17 +49,17 @@ npm run build
 npx vite preview --host 127.0.0.1
 ```
 
-The prepare script checks the SHA-256 of Fabrice Bellard's upstream [RISC-V Linux disk image](https://bellard.org/tinyemu/diskimage-linux-riscv-2018-09-23.tar.gz), builds the compiler and VM from pinned sources, and injects a small guest transport. Generated assets are deliberately not committed. The disk image includes Linux/BusyBox and other third-party software with separate licenses; comply with its GPL and other redistribution/source obligations before publishing the generated guest image. See the [upstream TinyEMU image sources and patches](https://bellard.org/tinyemu/) for provenance. The VM has no network or host filesystem bridge: project snapshots and returned artifacts use an in-memory block device. **Linux shell** opens an independent, ephemeral guest; its files are not synchronized into the editor yet. A build gets a clean guest each time, so first-start latency is not part of compiler timing.
+The prepare script checks the SHA-256 of Fabrice Bellard's upstream [RISC-V Linux disk image](https://bellard.org/tinyemu/diskimage-linux-riscv-2018-09-23.tar.gz), builds the compiler and VM from pinned sources, and injects a small guest transport. Generated assets are deliberately not committed. The disk image includes Linux/BusyBox and other third-party software with separate licenses; comply with its GPL and other redistribution/source obligations before publishing the generated guest image. See the [upstream TinyEMU image sources and patches](https://bellard.org/tinyemu/) for provenance. The VM has no network or host filesystem bridge: project snapshots and returned artifacts use an in-memory block device. **Linux shell** opens an independent, ephemeral guest with a copy of the current artifact at `/tmp/program`. Changes there do not sync back to the editor. A build gets a clean guest each time, so first-start latency is not part of compiler timing.
 
 ## Implemented
 
 - CodeMirror 6 source editor, tabs, directory-aware explorer, C/C++, Python and TypeScript/JavaScript syntax modes.
 - File drop/import, ZIP import/export, binary previews, local persistence. Project limit 16 MiB / 1024 files.
-- Real CFabric invocation via local opt-in bridge: Wasm, host executable, RV64/x86-64/ARM64 object files. The current build operates on the selected translation unit (headers are available in the project); no multi-TU package build yet.
+- Real CFabric invocation via local opt-in bridge or the optional browser VM. The current build operates on the selected translation unit (headers are available in the project); no multi-TU package build yet.
 - Wasm inspection using WABT and execution in terminable workers, including directly imported `.wasm` files in static mode. Scalar `main`, `run` and minimal WASI `_start` are supported; arbitrary WASI or libc imports are not yet implemented.
 - Native disassembly and `pdc` pseudocode when system radare2 is installed; `objdump` fallback for objects. No pseudo-output is invented when a tool is unavailable.
 - Wall-clock compiler process latency, Wasm export-call latency, native process latency, actual byte size. Native process latency includes startup, unlike Wasm export timing; do not compare them as equivalent benchmark workloads. Instruction count is only shown when objdump provides parsed instructions. These are single-run measurements, not controlled benchmarks.
-- xterm.js project console (`help`, `ls`, `build`, `run`, `clear`), cancellation, plain diagnostics and binary download. Optional real Unix shell in a separate guest.
+- xterm.js project console (`help`, `ls`, `build`, `run`, `clear`, `afl`, `pdf`, `pdc`), cancellation, plain diagnostics and binary download. Optional real Unix shell in a separate guest.
 
 ## Roadmap / important limits
 

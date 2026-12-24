@@ -10,20 +10,22 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "targets.h"
 #define LIMIT (16u*1024*1024)
 #define FILES 1024
 #define HDR 512
 static int disk;
 static uint32_t offset=HDR;
 static int read_exact(void *p,size_t n) {
-    if(n>LIMIT+HDR-offset || pread(disk,p,n,offset)!=(ssize_t)n)return -1;
+    if(n>20u*1024*1024-offset || pread(disk,p,n,offset)!=(ssize_t)n)return -1;
     offset+=(uint32_t)n;return 0;
 }
 static int safe_path(char *p) {
     if(!*p||*p=='/'||strchr(p,'\\')||strchr(p,':'))return 0;
     for(char *s=p;*s;){char *end=strchr(s,'/');size_t n=end?(size_t)(end-s):strlen(s);
         if(!n||(n==1&&s[0]=='.')||(n==2&&s[0]=='.'&&s[1]=='.'))return 0;
-        if(!end)break;s=end+1;if(!*s)return 0;}
+        if(!end)break;
+        s=end+1;if(!*s)return 0;}
     return 1;
 }
 static int parents(char *path){for(char *p=path;*p;p++)if(*p=='/'){*p=0;if(mkdir(path,0700)&&errno!=EEXIST){*p='/';return -1;}*p='/';}return 0;}
@@ -34,29 +36,59 @@ static void put32(unsigned i,uint32_t n){memcpy(header+i,&n,4);}
 static void put64(unsigned i,uint64_t n){memcpy(header+i,&n,8);}
 static uint32_t get32(unsigned i){uint32_t n;memcpy(&n,header+i,4);return n;}
 static void finish(int status,uint32_t size,uint64_t compile,uint64_t runtime,int rc){memset(header,0,HDR);memcpy(header,"CFR1",4);put32(4,status);put32(8,size);put64(16,compile);put64(24,runtime);put32(32,rc);pwrite(disk,header,HDR,0);fsync(disk);close(disk);}
+static int copy_file(const char *path,uint32_t size){
+    uint8_t buf[4096];
+    int fd=open(path,O_WRONLY|O_CREAT|O_EXCL,0600);
+    if(fd<0)return -1;
+    while(size){
+        unsigned n=size>sizeof buf?sizeof buf:size;
+        if(read_exact(buf,n)||write(fd,buf,n)!=(ssize_t)n){close(fd);return -1;}
+        size-=n;
+    }
+    return close(fd);
+}
 int main(void){
     disk=open("/dev/vdb",O_RDWR|O_SYNC);if(disk<0){perror("exchange disk");return 1;}
-    if(pread(disk,header,HDR,0)!=HDR||memcmp(header,"CFQ1",4)){finish(1,0,0,0,0);return 1;}
-    unsigned target=get32(4),run_native=get32(8),count=get32(12),path_len=get32(16);
-    if(target>4||!count||count>FILES||!path_len||path_len>240){finish(1,0,0,0,0);return 1;}
+    if(pread(disk,header,HDR,0)!=HDR)return 1;
+    if(!memcmp(header,"CFA1",4)){
+        uint32_t size=get32(4);
+        if(!size||size>LIMIT||copy_file("/tmp/program",size))return 1;
+        puts("Last build: /tmp/program");
+        return 0;
+    }
+    if(memcmp(header,"CFQ2",4)){finish(1,0,0,0,0);return 1;}
+    unsigned mask=get32(4),run_native=get32(8),count=get32(12),path_len=get32(16);
+    const struct preset *target=NULL;
+    header[HDR-1]=0;
+    for(size_t i=0;i<sizeof presets/sizeof *presets;i++)
+        if(!strcmp(presets[i].id,(char *)header+20)){target=&presets[i];break;}
+    if(!target||(mask&~target->mask)||(run_native&&!target->native)||!count||count>FILES||!path_len||path_len>240){finish(1,0,0,0,0);return 1;}
     char path[241],dir[]="/tmp/cfide-XXXXXX";if(read_exact(path,path_len)||!mkdtemp(dir)||chdir(dir)){finish(1,0,0,0,0);return 1;}path[path_len]=0;
     if(strlen(path)!=path_len||!safe_path(path)){finish(1,0,0,0,0);return 1;}
     uint8_t buf[4096];
+    unsigned remaining=LIMIT;
     for(unsigned i=0;i<count;i++){
-        uint32_t lens[2];char name[241];if(read_exact(lens,sizeof lens)||!lens[0]||lens[0]>240||lens[1]>LIMIT||read_exact(name,lens[0]))goto invalid;
+        uint32_t lens[2];char name[241];if(read_exact(lens,sizeof lens)||!lens[0]||lens[0]>240||lens[1]>remaining||read_exact(name,lens[0]))goto invalid;
+        remaining-=lens[1];
         name[lens[0]]=0;if(strlen(name)!=lens[0]||!safe_path(name)||parents(name))goto invalid;
-        int fd=open(name,O_WRONLY|O_CREAT|O_EXCL,0600);if(fd<0)goto invalid;
-        for(uint32_t left=lens[1];left;){unsigned n=left>sizeof buf?sizeof buf:left;if(read_exact(buf,n)||write(fd,buf,n)!=(ssize_t)n){close(fd);goto invalid;}left-=n;}close(fd);
+        if(copy_file(name,lens[1]))goto invalid;
     }
     char source[245];snprintf(source,sizeof source,"./%s",path);
-    char *arch[]={"--target=wasm","--exe","--arch=rv64","--arch=x64","--arch=arm64"};
-    char *args[]={"/usr/bin/cfabric",arch[target],target==0?"--wasm-names":target==1?"--stats":"-c","-o","/tmp/cfide-output",source,NULL};
+    char *args[10+sizeof flags/sizeof *flags];
+    size_t narg=0;
+    args[narg++]="/usr/bin/cfabric";
+    for(size_t i=0;target->args[i];i++)args[narg++]=target->args[i];
+    for(size_t i=0;i<sizeof flags/sizeof *flags;i++)
+        if(mask&(1u<<i))args[narg++]=flags[i];
+    args[narg++]="-I";args[narg++]=".";
+    args[narg++]="-o";args[narg++]=target->out;
+    args[narg++]=source;args[narg]=NULL;
     uint64_t start=now();int rc=run(args);uint64_t compile=now()-start,runtime=0;
     if(rc){finish(2,0,compile,0,rc);return 1;}
-    int fd=open("/tmp/cfide-output",O_RDONLY);struct stat st;
+    int fd=open(target->out,O_RDONLY);struct stat st;
     if(fd<0||fstat(fd,&st)||st.st_size<=0||st.st_size>LIMIT){if(fd>=0)close(fd);goto invalid;}
     offset=HDR;ssize_t n;while((n=read(fd,buf,sizeof buf))>0){if(pwrite(disk,buf,n,offset)!=n){close(fd);goto invalid;}offset+=(uint32_t)n;}close(fd);if(n<0)goto invalid;
-    rc=0;if(target==1&&run_native){char *app[]={"/tmp/cfide-output",NULL};start=now();rc=run(app);runtime=now()-start;}
+    rc=0;if(run_native){char *app[]={target->out,NULL};start=now();rc=run(app);runtime=now()-start;}
     finish(0,(uint32_t)st.st_size,compile,runtime,rc);return 0;
 invalid: finish(1,0,0,0,0);return 1;
 }
