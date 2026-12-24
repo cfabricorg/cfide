@@ -9,6 +9,8 @@
 #flags label{display:flex;align-items:center;gap:6px;padding:5px;font:13px monospace;cursor:pointer}
 #flags label:hover{background:#28373a}
 #flags input{accent-color:var(--accent)}
+#file-status{overflow-wrap:anywhere;overflow:auto}
+#file-status:empty{display:none}
 #settings{display:contents}
 .actions{display:flex;gap:.4rem}
 #configure,#panels,#divider,#keys,#run svg{display:none}

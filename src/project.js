@@ -20,10 +20,13 @@ export function validate(files) {
   return files;
 }
 export function unpack(bytes) {
-  let total = 0, count = 0;
+  let total = 0;
+  const names = new Set();
   const files = unzipSync(bytes, {filter: ({name, originalSize}) => {
     if (name.endsWith('/')) return false;
-    if (!validPath(name) || originalSize < 0 || ++count > MAX_FILES || (total += originalSize) > MAX_BYTES) throw Error('Invalid or oversized ZIP');
+    if (names.has(name)) throw Error('Duplicate import: ' + name);
+    names.add(name);
+    if (!validPath(name) || originalSize < 0 || names.size > MAX_FILES || (total += originalSize) > MAX_BYTES) throw Error('Invalid or oversized ZIP');
     return true;
   }});
   return validate(new Map(Object.entries(files)));

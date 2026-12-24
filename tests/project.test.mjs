@@ -12,6 +12,11 @@ test('reject unsafe archive paths and file/directory conflicts',()=>{
   assert.throws(()=>unpack(zipSync({'../foo':encoder.encode('bad')})));
   assert.throws(()=>validate(new Map([['a',new Uint8Array()],['a/b',new Uint8Array()]])));
 });
+test('duplicate ZIP names cannot silently overwrite project files',()=>{
+  const zip=Buffer.from(zipSync({'a.c':encoder.encode('one'),'b.c':encoder.encode('two')}));
+  zip.write('a.c',zip.lastIndexOf('b.c')); // duplicate name in the central directory
+  assert.throws(()=>unpack(zip),/Duplicate import: a.c/);
+});
 test('hex and Wasm inspection of a valid module',async()=>{
   const bytes=new Uint8Array([0,97,115,109,1,0,0,0]);assert.equal(isWasm(bytes),true);assert.match(hex(bytes),/00 61 73 6d/);assert.match(await wasmText(bytes),/\(module/);
 });

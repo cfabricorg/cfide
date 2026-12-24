@@ -9,6 +9,23 @@ try {
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.waitForFunction(()=>document.querySelector('#backend').textContent.includes('Local compiler'));
+  const editor=page.locator('.cm-content');
+  await editor.focus();
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.type('X');
+  await page.locator('#tabs [aria-label="main.c"]').click();
+  await editor.focus();
+  await page.keyboard.press('Control+z');
+  assert.match(await editor.innerText(),/^int main/);
+  // Switch files before the save timer fires, then build immediately after editing.
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.type('X');
+  await page.evaluate(()=>document.querySelector('#tree [aria-label="examples/sum.py"]').click());
+  await page.locator('#tabs [aria-label="main.c"]').click();
+  assert.match(await editor.innerText(),/^Xint main/);
+  await editor.focus();
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Delete');
   await page.getByRole('button',{name:'Run',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#metrics').textContent.includes('Run'));
   assert.match(await page.locator('#analysis').innerText(),/\(module/);
@@ -50,5 +67,10 @@ try {
   await page.reload();await page.waitForFunction(()=>document.querySelector('#path').textContent==='demo.py');
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.locator('#panels [data-view=files]').click();
+  const file={name:'library.wasm',mimeType:'application/wasm',buffer:Buffer.from([0,97,115,109,1,0,0,0])};
+  await page.locator('#file-input').setInputFiles([file,file]);
+  await page.waitForFunction(()=>document.querySelector('#file-status').innerText.includes('Duplicate import'));
+  assert.equal(await page.locator('#tree [aria-label="library.wasm"]').count(),0);
   assert.deepEqual(errors,[]);console.log('Browser smoke: real build/run, WAT/hex, import/persistence, mobile layout');
 } finally {await browser.close();await new Promise(ok=>server.close(ok));}
