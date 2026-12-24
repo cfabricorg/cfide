@@ -29,7 +29,15 @@ function request(files,path,preset,run,artifact){
   if(size)bytes.set(artifact,offset);
   return bytes;
 }
-async function fetchAsset(url,compressed=false){const response=await fetch(url);if(!response.ok)throw Error('Guest asset unavailable: '+url);if(!compressed)return new Uint8Array(await response.arrayBuffer());return new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());}
+async function fetchAsset(url,compressed=false){
+  const response=await fetch(url);
+  if(!response.ok)throw Error('Guest asset unavailable: '+url);
+  // Vite preview serves .gz as Content-Encoding: gzip. Fetch already decoded it.
+  if(!compressed||response.headers.get('content-encoding')==='gzip')
+    return new Uint8Array(await response.arrayBuffer());
+  const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
 let instance, shell=false, interactive=false, pending='';
 function input(text){
   const bytes=encoder.encode(text);

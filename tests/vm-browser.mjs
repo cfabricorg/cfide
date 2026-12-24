@@ -6,12 +6,14 @@ import {resolve,extname} from 'node:path';
 const root=resolve('dist');
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.wasm':'application/wasm','.css':'text/css'};
 const base='/cfide/';
+let encoded=false;
 const server=createServer(async(req,res)=>{
   try {
     if(!req.url.startsWith(base))throw Error();
     const path=resolve(root,req.url.slice(base.length)||'index.html');
     if(!path.startsWith(root+'/'))throw Error();
     const bytes=await readFile(path);
+    if(encoded&&path.endsWith('.gz'))res.setHeader('Content-Encoding','gzip');
     res.writeHead(200,{'Content-Type':types[extname(path)]||'application/octet-stream'});
     res.end(req.method==='HEAD'?undefined:bytes);
   } catch {res.writeHead(404);res.end();}
@@ -69,6 +71,7 @@ try {
   await page.keyboard.type('Pancake');await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Hello Pancake'));
   console.log('Static browser smoke: C/TS/Python → Wasm, native RV64 execution, real Unix shell');
+  encoded=true; // Exercise the HTTP-decoded guest image as served by Vite.
   const phone=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
   phone.on('pageerror',e=>errors.push(e.message));
   await phone.goto(page.url());
