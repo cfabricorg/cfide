@@ -31,6 +31,13 @@ try {
     assert.match(await page.locator('#metrics').innerText(),/Emulated RV64 compiler/);
   }
   await run(/main\(\) → 5050/);
+  const pane=async name=>{
+    await page.locator('[data-pane='+name+']').click();
+    return page.innerText('#analysis');
+  };
+  assert.match(await pane('asm'),/i64.const/);
+  assert.match(await pane('pseudo'),/entry0|main/);
+  assert.match(await pane('afl'),/0x/);
   await page.getByRole('button',{name:'examples/sum.ts',exact:true}).click();await run(/run\(\) → 5050/);
   await page.getByRole('button',{name:'examples/sum.py',exact:true}).click();await run(/run\(\) → 5050/);
   await page.getByRole('button',{name:'main.c',exact:true}).first().click();await run(/Guest exit: 186/,'native');
@@ -41,9 +48,14 @@ try {
   await page.locator('#build').click();
   await page.locator('#download').waitFor({timeout:120000});
   assert.match(await page.locator('#analysis').innerText(),/64 aa/);
+  assert.match(await pane('code'),/mov x/);
+  assert.match(await pane('pseudo'),/x5 =/);
+  await page.locator('#terminal .xterm').click();
+  await page.keyboard.type('r2 pdc');await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('x5 ='));
   await page.locator('#clear').click();await page.locator('#shell').click();await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Last build: /tmp/program'),{},{timeout:60000});
-  await page.locator('#terminal .xterm').click();await page.keyboard.type('uname -m');await page.keyboard.press('Enter');
-  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('riscv64'),{},{timeout:15000});await page.locator('#shell').click();assert.deepEqual(errors,[]);
+  await page.locator('#terminal .xterm').click();await page.keyboard.type('r2 -v');await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('radare2 6.'),{},{timeout:15000});await page.locator('#shell').click();assert.deepEqual(errors,[]);
   console.log('Static browser smoke: C/TS/Python → Wasm, native RV64 execution, real Unix shell');
   const phone=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
   phone.on('pageerror',e=>errors.push(e.message));

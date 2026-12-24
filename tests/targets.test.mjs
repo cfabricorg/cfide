@@ -61,7 +61,7 @@ test('downloaded artifacts match the OS, machine, endianness and file type',{ski
   await assert.rejects(buildProject({...request,target:'retro/n64/Nintendo 64'},{cf}),/ipl3/);
 });
 test('real r2 handles sym.main and stripped PE entry points',{skip:!cf||spawnSync('r2',['-v']).status!==0},async()=>{
-  for(const [target,label] of [['linux/rv64/Object','sym.main'],['windows/x64/Executable','entry0']]){
+  for(const [target,label] of [['linux/rv64/Object','sym.main'],['windows/x64/Executable','entry0'],['macos/arm64/Object','fcn.'],['bare/arm64/Raw image','fcn.'],['retro/6502/C64','fcn.']]){
     const r=await buildProject({...request,target},{cf});
     assert.equal(r.tool,'r2');
     assert.ok(r.afl.includes(label));

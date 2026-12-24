@@ -136,14 +136,33 @@ $('new-file').onclick=()=>{const name=prompt('Project-relative path','new.c');if
 for(const type of ['dragenter','dragover'])$('files').addEventListener(type,e=>{e.preventDefault();$('files').classList.add('dragover');});for(const type of ['dragleave','drop'])$('files').addEventListener(type,e=>{e.preventDefault();$('files').classList.remove('dragover');if(type==='drop')importFiles([...e.dataTransfer.files]);});document.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();});document.addEventListener('drop',e=>{if(!$('files').contains(e.target)&&e.dataTransfer.files.length){e.preventDefault();importFiles([...e.dataTransfer.files]);}});
 $('toggle-files').onclick=()=>{const hidden=document.querySelector('main').classList.toggle('files-hidden');$('toggle-files').setAttribute('aria-expanded',String(!hidden));};
 function setResult(value){result=value;renderAnalysis();}
-function renderAnalysis(){const r=result;$('metrics').replaceChildren();$('download').hidden=!r?.bytes;if(!r){$('analysis').textContent='Build a source file or select a binary.';return;}for(const [key,value] of [['Mode',r.mode],['Tool',r.tool],['Build',r.buildMs==null?null:r.buildMs.toFixed(2)+' ms'],['Guest build',r.guestBuildMs==null?null:r.guestBuildMs.toFixed(2)+' ms'],['Guest run',r.guestRunMs==null?null:r.guestRunMs.toFixed(2)+' ms'],['Guest request',r.guestWallMs==null?null:r.guestWallMs.toFixed(2)+' ms'],['Run',r.runMs==null?null:r.runMs.toFixed(3)+' ms'],['Binary',r.bytes?.length+' B'],['Instructions',r.instructions],['Exports',r.functions?.length]]){if(value==null)continue;const s=document.createElement('span');s.textContent=key+' · '+value;$('metrics').append(s);}$('analysis').textContent=pane==='bytes'?hex(r.bytes):pane==='pseudo'?(r.pseudo||'Pseudocode unavailable for this backend.'):(r.disassembly||'No disassembly available.');}
-for(const b of document.querySelectorAll('[data-pane]'))b.onclick=()=>{pane=b.dataset.pane;document.querySelectorAll('[data-pane]').forEach(x=>x.classList.toggle('selected',x===b));renderAnalysis();};$('download').onclick=()=>{if(result)download(result.name,result.bytes);};
+const panes=[...document.querySelectorAll('[data-pane]')];
+function renderAnalysis(){
+  const r=result;
+  $('metrics').replaceChildren();
+  $('download').hidden=!r?.bytes;
+  for(const b of panes){
+    if(b.dataset.pane==='code')b.textContent=r?.wat?'WAT':r?.tool==='r2'?'ASM':'Generated';
+    if(b.dataset.pane==='asm')b.hidden=!(r?.wat&&r.disassembly);
+    if(b.dataset.pane==='afl')b.hidden=!r?.afl;
+    if(b.hidden&&b.dataset.pane===pane)pane='code';
+  }
+  for(const b of panes)b.classList.toggle('selected',b.dataset.pane===pane);
+  if(!r){$('analysis').textContent='Build a source file or select a binary.';return;}
+  for(const [key,value] of [['Mode',r.mode],['Tool',r.tool],['Build',r.buildMs==null?null:r.buildMs.toFixed(2)+' ms'],['Guest build',r.guestBuildMs==null?null:r.guestBuildMs.toFixed(2)+' ms'],['Guest run',r.guestRunMs==null?null:r.guestRunMs.toFixed(2)+' ms'],['Guest request',r.guestWallMs==null?null:r.guestWallMs.toFixed(2)+' ms'],['Run',r.runMs==null?null:r.runMs.toFixed(3)+' ms'],['Binary',r.bytes?.length+' B'],['Instructions',r.instructions],['Exports',r.functions?.length]]){if(value==null)continue;const s=document.createElement('span');s.textContent=key+' · '+value;$('metrics').append(s);}
+  const missing=r.tool==='r2'?'r2 found no function here. Try r2 /tmp/program in the Linux shell.':
+    r.text?'This target emits text. Select a binary output for r2 analysis.':'No r2 analysis for this file.';
+  $('analysis').textContent=pane==='bytes'?hex(r.bytes):pane==='pseudo'?r.pseudo||missing:
+    pane==='afl'?r.afl:pane==='asm'?r.disassembly:r.wat||r.disassembly||missing;
+}
+for(const b of panes)b.onclick=()=>{pane=b.dataset.pane;renderAnalysis();};
+$('download').onclick=()=>{if(result)download(result.name,result.bytes);};
 function wasm(action,bytes,signal,preferred){return workerCall(new Worker(new URL('./wasm-worker.js',import.meta.url),{type:'module'}),{action,bytes,preferred},signal);}
 async function inspectBinary(bytes,name){
   const task=inspection=new AbortController();
   try{
     const r=await wasm('inspect',bytes,task.signal);
-    if(!task.signal.aborted)setResult({bytes,name,mode:'Wasm · imported',disassembly:r.text,functions:r.exports});
+    if(!task.signal.aborted)setResult({bytes,name,mode:'Wasm · imported',wat:r.text,functions:r.exports});
   }catch(e){if(!task.signal.aborted)log(e.message);}
   finally{if(inspection===task)inspection=null;}
 }
@@ -218,12 +237,12 @@ async function build(run=false) {
         const {binary,...meta}=info;
         r={...meta,bytes:fromBase64(binary)};
       }
-      if(preset.text)r.disassembly=decoder.decode(r.bytes);
+      if(preset.text)r.text=r.disassembly=decoder.decode(r.bytes);
     }
     if(isWasm(r.bytes)){
       try{
         const analysis=await wasm('inspect',r.bytes,signal);
-        r.disassembly=analysis.text;r.functions=analysis.exports;
+        r.wat=analysis.text;r.functions=analysis.exports;
       }catch(e){if(signal.aborted)throw e;log('Inspection: '+e.message);}
       if(run){
         try{
@@ -272,7 +291,6 @@ $('shell').onclick=()=>{
 };
 function queryR2(cmd) {
   if(!result)return log('Build an object or executable first.');
-  if(!backend)return log('Use r2 /tmp/program in a Linux shell prepared with R2_RV64, or install r2 on the local compiler host.');
   const output=cmd==='afl'?result.afl:cmd==='pdc'?result.pseudo:result.tool==='r2'?result.disassembly:null;
   log(output||'No r2 output for this build. Check radare2 is installed and the target has machine code.');
 }
@@ -286,7 +304,12 @@ term.onData(data=>{
       if(cmd==='ls')log([...files.keys()].sort().join('\n'));
       else if(cmd==='clear')term.clear();
       else if(/^(?:r2 )?(afl|pdf|pdc)$/.test(cmd))queryR2(cmd.split(' ').at(-1));
-      else if(cmd==='r2'||cmd==='help'||cmd==='')log('Commands: build, run, ls, clear, help. Local r2: afl, pdf, pdc (last build).');
+      else if(cmd==='r2'&&result&&vmAvailable){
+        $('shell').click();
+        shellWorker.postMessage({input:'r2 /tmp/program\n'});
+        return;
+      }
+      else if(cmd==='r2'||cmd==='help'||cmd==='')log('Commands: build, run, ls, clear, help. r2: afl, pdf, pdc (last build).');
       else log('Unknown command: '+cmd);
       term.write('cf> ');
     }else if(char==='\x03'){

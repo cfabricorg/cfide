@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -15,6 +16,7 @@
 #define FILES 1024
 #define HDR 512
 static int disk;
+static uint32_t analysis_size;
 static uint32_t offset=HDR;
 static int read_exact(void *p,size_t n) {
     if(n>(20u*1024*1024+LIMIT)-offset || pread(disk,p,n,offset)!=(ssize_t)n)return -1;
@@ -35,7 +37,7 @@ static uint8_t header[HDR];
 static void put32(unsigned i,uint32_t n){memcpy(header+i,&n,4);}
 static void put64(unsigned i,uint64_t n){memcpy(header+i,&n,8);}
 static uint32_t get32(unsigned i){uint32_t n;memcpy(&n,header+i,4);return n;}
-static void finish(int status,uint32_t size,uint64_t compile,uint64_t runtime,int rc){memset(header,0,HDR);memcpy(header,"CFR1",4);put32(4,status);put32(8,size);put64(16,compile);put64(24,runtime);put32(32,rc);pwrite(disk,header,HDR,0);fsync(disk);close(disk);}
+static void finish(int status,uint32_t size,uint64_t compile,uint64_t runtime,int rc){memset(header,0,HDR);memcpy(header,"CFR1",4);put32(4,status);put32(8,size);put64(16,compile);put64(24,runtime);put32(32,rc);put32(36,analysis_size);pwrite(disk,header,HDR,0);fsync(disk);close(disk);}
 static int copy_file(const char *path,uint32_t size){
     uint8_t buf[4096];
     int fd=open(path,O_WRONLY|O_CREAT|O_EXCL,0600);
@@ -57,6 +59,37 @@ static int read_project(unsigned count){
         if(copy_file(name,lens[1]))return -1;
     }
     return 0;
+}
+// Append one bounded r2 transcript after the artifact. A failed analysis
+// must never discard a successful build or prevent the program from running.
+static uint32_t analyze(const struct preset *target){
+    if(!target->r2[0])return 0;
+    int fd=open("/var/analysis",O_CREAT|O_EXCL|O_RDWR,0600);
+    if(fd<0)return 0;
+    pid_t pid=fork();
+    if(!pid){
+        struct rlimit max={1048576,1048576};
+        if(setrlimit(RLIMIT_FSIZE,&max)||dup2(fd,STDOUT_FILENO)<0)_exit(1);
+        alarm(20);
+        char *args[22]={"/usr/bin/r2"};
+        unsigned i=0;
+        while(target->r2[i]){args[i+1]=target->r2[i];i++;}
+        args[i+1]=target->out;
+        execv(args[0],args);
+        _exit(127);
+    }
+    int status;
+    uint32_t n=0;
+    if(pid>0&&waitpid(pid,&status,0)==pid&&status==0&&lseek(fd,0,SEEK_SET)==0){
+        uint8_t buf[4096];
+        ssize_t len;
+        while((len=read(fd,buf,sizeof buf))>0){
+            if(pwrite(disk,buf,len,offset+n)!=len){n=0;break;}
+            n+=len;
+        }
+    }
+    close(fd);
+    return n;
 }
 int main(void){
     disk=open("/dev/vdb",O_RDWR|O_SYNC);if(disk<0){perror("exchange disk");return 1;}
@@ -98,6 +131,7 @@ int main(void){
     int fd=open(target->out,O_RDONLY);struct stat st;
     if(fd<0||fstat(fd,&st)||st.st_size<=0||st.st_size>LIMIT){if(fd>=0)close(fd);goto invalid;}
     offset=HDR;ssize_t n;while((n=read(fd,buf,sizeof buf))>0){if(pwrite(disk,buf,n,offset)!=n){close(fd);goto invalid;}offset+=(uint32_t)n;}close(fd);if(n<0)goto invalid;
+    analysis_size=analyze(target);
     rc=0;if(run_native){char *app[]={target->out,NULL};start=now();rc=run(app);runtime=now()-start;}
     finish(0,(uint32_t)st.st_size,compile,runtime,rc);return 0;
 invalid: finish(1,0,0,0,0);return 1;

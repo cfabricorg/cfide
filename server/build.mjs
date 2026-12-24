@@ -5,6 +5,7 @@ import {join, dirname} from 'node:path';
 import {performance} from 'node:perf_hooks';
 import {validate} from '../src/project.js';
 import {resolveBuild,checkArtifact} from '../src/targets.js';
+import {r2Args,parseR2} from '../src/r2.js';
 const OUTPUT_LIMIT=1024*1024;
 export function processRun(exe,args,{cwd,signal,timeout=30000}={}) {
   return new Promise((resolve,reject)=>{
@@ -49,21 +50,12 @@ export async function buildProject(request,{cf='cfabric',r2='r2',allowNativeRun=
     const binary=bytes.toString('base64');
     const mode=os==='wasm'?'Native compiler → Wasm':os==='native'?'Native compiler / host':arch+' · '+os+' · '+format;
     const result={name,binary,mode,buildMs:compilation.ms,output:compilation.output};
-    if(os!=='wasm'&&!text){
+    if(!text){
       try {
-        // Fixed queries against this build only. Never pass terminal input to r2.
-        const marker='__CFIDE_SECTION__';
-        const commands=['aa','afl','s section..text;s entry0;s sym._main;s sym.main;s main;pdf','pdc'];
-        const query=commands.join(';?e '+marker+';');
-        const analysis=await processRun(r2,['-N','-q','-e','scr.color=0','-e','log.level=0','-c',query,out],{cwd:workspace,signal,timeout:10000});
-        if(analysis.code===0){
-          const [,afl,pdf,pdc]=analysis.output.split(marker).map(s=>s.trim());
-          if(afl?.includes('0x')) result.afl=afl;
-          if(pdf?.includes('0x')) {result.disassembly=pdf;result.tool='r2';}
-          if(pdc?.includes('{')) result.pseudo=pdc;
-        }
+        const analysis=await processRun(r2,[...r2Args({os,arch,format,name}),out],{cwd:workspace,signal,timeout:10000});
+        if(analysis.code===0)Object.assign(result,parseR2(analysis.output));
       } catch(e){if(signal?.aborted)throw e;}
-      if(!result.disassembly)try{
+      if(os!=='wasm'&&!result.disassembly)try{
         const asm=await processRun('objdump',['-d',out],{cwd:workspace,signal,timeout:10000});
         const count=asm.output.split('\n').filter(line=>/^\s*[0-9a-f]+:\s+[0-9a-f]{2,16}\s/i.test(line)).length;
         if(asm.code===0&&count){result.disassembly=asm.output;result.instructions=count;result.tool='objdump';}

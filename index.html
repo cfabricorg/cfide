@@ -42,7 +42,11 @@
   </section>
   <div id="divider" role="separator" aria-label="Resize editor" tabindex="0" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50"></div>
   <section id="inspect">
-    <nav aria-label="Inspector"><button data-pane="code" class="selected">Generated</button><button data-pane="bytes">Bytes</button><button data-pane="pseudo">Pseudocode</button></nav>
+    <nav aria-label="Inspector"><button data-pane="code" class="selected">Generated</button>
+      <button data-pane="asm" hidden title="r2 pdf">ASM</button>
+      <button data-pane="afl" hidden title="r2 afl">Functions</button>
+      <button data-pane="pseudo" title="r2 pdc">Pseudocode</button>
+      <button data-pane="bytes">Bytes</button></nav>
     <div id="metrics" aria-live="polite"></div>
     <pre id="analysis">Build a source file or select a binary.</pre>
     <button id="download" hidden>Download binary</button>
