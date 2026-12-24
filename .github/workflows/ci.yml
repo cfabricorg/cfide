@@ -27,3 +27,43 @@ jobs:
       - run: node tests/browser.mjs
         env:
           CFABRIC: ${{ github.workspace }}/toolchain-source/cfabric
+  vm-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/checkout@v4
+        with:
+          repository: cfabricorg/cfabric
+          ref: 0788190ef117ae768eb9bd368887d09dfa9b721a
+          path: toolchain-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: fernandotcl/TinyEMU
+          ref: 56ba49be40a3d24b65bcb3ec2180f2bdddd7b0c3
+          path: tinyemu-source
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y e2fsprogs
+          git clone --depth 1 --branch 4.0.22 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 4.0.22
+          "$RUNNER_TEMP/emsdk/emsdk" activate 4.0.22
+          cd "$RUNNER_TEMP"
+          name=riscv64-lp64d--glibc--stable-2024.02-1
+          curl --fail --location --retry 2 "https://toolchains.bootlin.com/downloads/releases/toolchains/riscv64-lp64d/tarballs/$name.tar.bz2" -o "$name.tar.bz2"
+          echo "3caf08a0fa2447698a4fb51d61c0af9fcfda0c6245509bb00499309ee09cf422  $name.tar.bz2" | sha256sum -c -
+          tar -xjf "$name.tar.bz2"
+      - run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          export CFABRIC_SRC="$GITHUB_WORKSPACE/toolchain-source" TINYEMU_SRC="$GITHUB_WORKSPACE/tinyemu-source"
+          export CROSS_CC="$RUNNER_TEMP/riscv64-lp64d--glibc--stable-2024.02-1/bin/riscv64-linux-gcc"
+          sh vm/prepare.sh
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+          node tests/vm-browser.mjs

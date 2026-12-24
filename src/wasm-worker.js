@@ -1,5 +1,5 @@
 import {wasmText} from './binary.js';
-self.onmessage = async ({data:{action,bytes}}) => {
+self.onmessage = async ({data:{action,bytes,preferred}}) => {
   try {
     if (action === 'inspect') {
       const module = await WebAssembly.compile(bytes);
@@ -17,7 +17,7 @@ self.onmessage = async ({data:{action,bytes}}) => {
       if (i.kind !== 'function' || !Object.hasOwn(imports,i.module) || !Object.hasOwn(imports[i.module],i.name)) throw Error(`Unsupported import: ${i.module}.${i.name}`);
     }
     const instance = await WebAssembly.instantiate(module,imports);
-    const name = ['main','run','_start'].find(key=>typeof instance.exports[key]==='function');
+    const name = [preferred,'main','run','_start'].filter(Boolean).find(key=>typeof instance.exports[key]==='function');
     if (!name) throw Error('No main, run or _start export');
     const start = performance.now(); let result;
     try { result = instance.exports[name](); } catch (e) { if(exit===undefined) throw e; result=exit; }

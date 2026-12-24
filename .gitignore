@@ -2,3 +2,5 @@ node_modules/
 dist/
 public/toolchain/
 *.log
+toolchain-source/
+tinyemu-source/

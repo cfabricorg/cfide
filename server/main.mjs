@@ -5,7 +5,7 @@ import {resolve,extname,sep} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {buildProject,processRun} from './build.mjs';
 const root=fileURLToPath(new URL('../dist/',import.meta.url));
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.wasm':'application/wasm','.svg':'image/svg+xml','.json':'application/json'};
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.wasm':'application/wasm','.svg':'image/svg+xml','.json':'application/json'};
 const MAX_REQUEST=24*1024*1024;
 export async function start({port=0,cf=process.env.CFABRIC||'cfabric',allowNativeRun=false}={}){
   const version=await processRun(cf,['--version']);if(version.code)throw Error('CFabric --version failed');
@@ -23,8 +23,8 @@ export async function start({port=0,cf=process.env.CFABRIC||'cfabric',allowNativ
       const controller=new AbortController();res.once('close',()=>controller.abort());
       try{let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>MAX_REQUEST){json(413,{error:'Request too large'});return;}chunks.push(chunk);}const result=await buildProject(JSON.parse(Buffer.concat(chunks).toString()),{cf,allowNativeRun,signal:controller.signal});json(200,result);}catch(e){if(!res.destroyed)json(400,{error:e.message,output:e.output});}finally{busy=false;}return;
     }
-    if(req.method!=='GET')return json(405,{error:'Method not allowed'});
-    try{const path=resolve(root,'.'+decodeURIComponent(url.pathname==='/'?'/index.html':url.pathname));if(!path.startsWith(root.endsWith(sep)?root:root+sep)||!(await stat(path)).isFile())throw Error('Not found');res.writeHead(200,{'Content-Type':types[extname(path)]||'application/octet-stream'});res.end(await readFile(path));}catch{return json(404,{error:'Not found; run npm run build first'});}
+    if(!['GET','HEAD'].includes(req.method))return json(405,{error:'Method not allowed'});
+    try{const path=resolve(root,'.'+decodeURIComponent(url.pathname==='/'?'/index.html':url.pathname));if(!path.startsWith(root.endsWith(sep)?root:root+sep)||!(await stat(path)).isFile())throw Error('Not found');res.writeHead(200,{'Content-Type':types[extname(path)]||'application/octet-stream'});res.end(req.method==='HEAD'?undefined:await readFile(path));}catch{return json(404,{error:'Not found; run npm run build first'});}
   });
   await new Promise((ok,fail)=>{server.once('error',fail);server.listen(port,'127.0.0.1',ok);});
   return server;
