@@ -1,0 +1,63 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {targets,resolveBuild,allowed} from '../src/targets.js';
+import {buildProject} from '../server/build.mjs';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync,writeFileSync,rmSync,statSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+
+const cf=process.env.CFABRIC;
+const source='int main(void){return 42;}';
+const request={path:'main.c',files:[['main.c',Buffer.from(source).toString('base64')]]};
+test('only allow the selected target’s switches and runnable modes',()=>{
+  for(const t of targets.values()){
+    const target=t.id;
+    assert.deepEqual(resolveBuild({target,flags:[]}).args,t.args);
+    assert.throws(()=>resolveBuild({target,flags:['--exe']}),/option/);
+    if(!['native','wasm'].includes(t.os))assert.throws(()=>resolveBuild({target,run:true}),/cannot run/);
+  }
+  assert.throws(()=>resolveBuild({target:'linux/x64/Object',flags:['--zbb']}),/option/);
+  assert.throws(()=>resolveBuild({target:'windows/rv64/Executable'}),/target/);
+  assert.throws(()=>resolveBuild({target:'native',flags:'-g'}),/option/);
+});
+test('emit each preset with default and combined flags',{skip:!cf},t=>{
+  const cwd=mkdtempSync(join(tmpdir(),'cfide-matrix-'));
+  t.after(()=>rmSync(cwd,{recursive:true,force:true}));
+  writeFileSync(join(cwd,'main.c'),source);
+  for(const preset of targets.values()){
+    if(preset.arch==='n64')continue; // Requires external IPL3.
+    for(const flags of [undefined,allowed(preset)]){
+      const {args,name}=resolveBuild({target:preset.id,flags});
+      const path=join(cwd,name);
+      rmSync(path,{force:true});
+      const r=spawnSync(cf,[...args,'-I','.','-o',name,'./main.c'],{cwd,timeout:10000,encoding:'utf8'});
+      assert.equal(r.status,0,[preset.id,...args,r.error||r.stderr].join(' '));
+      assert.ok(statSync(path).size,preset.id);
+    }
+  }
+});
+test('downloaded artifacts match the OS, machine, endianness and file type',{skip:!cf},async()=>{
+  for(const [target,magic,name] of [
+    ['windows/arm64/Executable','4d5a','program.exe'],
+    ['windows/x64/Object','6486','program.obj'],
+    ['macos/arm64/Object','cffaedfe0c000001','program.o'],
+    ['linux/ppc32/Object','7f454c460102','program.o'],
+    ['bare/mipsel/ELF image','7f454c460101','program.elf'],
+    ['emit/JVM/Class','cafebabe','CFProgram.class']
+  ]){
+    const r=await buildProject({...request,target},{cf,r2:'missing-cfide-r2'});
+    assert.equal(r.name,name);
+    assert.ok(Buffer.from(r.binary,'base64').toString('hex').startsWith(magic),target);
+  }
+  await assert.rejects(buildProject({...request,target:'retro/n64/Nintendo 64'},{cf}),/ipl3/);
+});
+test('real r2 handles sym.main and stripped PE entry points',{skip:!cf||spawnSync('r2',['-v']).status!==0},async()=>{
+  for(const [target,label] of [['linux/rv64/Object','sym.main'],['windows/x64/Executable','entry0']]){
+    const r=await buildProject({...request,target},{cf});
+    assert.equal(r.tool,'r2');
+    assert.ok(r.afl.includes(label));
+    assert.ok(r.disassembly.includes(label));
+    assert.match(r.pseudo,/\{/);
+  }
+});
