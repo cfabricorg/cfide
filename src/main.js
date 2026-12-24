@@ -28,7 +28,11 @@ const shellInput=shellKeys(term);
 new ResizeObserver(()=>{if($('terminal').clientWidth)fit.fit();}).observe($('terminal'));
 function resizeShell(){shellWorker?.postMessage({resize:{cols:term.cols,rows:term.rows}});}
 term.onResize(resizeShell);
-function cleanText(text) { return String(text).replace(/[\x00-\x08\x0b-\x1f\x7f]/g,c=>c==='\r'?'':'�'); }
+// Allow color and style sequences in program output only. Keep other controls inert.
+function cleanText(text,color=false) {
+  return String(text).replace(/\x1b\[[0-9;]{0,48}m|[\x00-\x08\x0b-\x1f\x7f-\x9f]/g,
+    c=>color&&c.length>1?c:c==='\r'?'':'�');
+}
 function log(text) { term.writeln(cleanText(text)); }
 // Encode once per save or snapshot, instead of copying the entire file per key.
 function snapshot(){
@@ -260,7 +264,7 @@ function programInput(data){
     stdin=null;inputLine='';
   }
 }
-function wasm(action,bytes,signal,preferred){return workerCall(new Worker(new URL('./wasm-worker.js',import.meta.url),{type:'module'}),{action,bytes,preferred},signal,30000,t=>term.write(cleanText(t)),readLine);}
+function wasm(action,bytes,signal,preferred){return workerCall(new Worker(new URL('./wasm-worker.js',import.meta.url),{type:'module'}),{action,bytes,preferred},signal,30000,t=>term.write(cleanText(t,true)),readLine);}
 async function inspectBinary(bytes,name){
   const task=inspection=new AbortController();
   try{
@@ -365,8 +369,8 @@ async function build(run=false) {
           // Preserve old function-only Python projects. Scripts run CFabric's main.
           const legacy=/\.py$/i.test(path)&&decoder.decode(data).split('\n').every(line=>/^(?:$|\s|#|def )/.test(line));
           const x=await wasm('run',r.bytes,signal,legacy?'run':undefined);
-          r.runMs=x.runMs;r.frame=x.frame;log(x.text);
-        }catch(e){if(signal.aborted)throw e;log('Run: '+e.message);}
+          r.runMs=x.runMs;r.frame=x.frame;term.write('\x1b[0m');log(x.text);
+        }catch(e){term.write('\x1b[0m');if(signal.aborted)throw e;log('Run: '+e.message);}
       }
     }
     if(!signal.aborted){

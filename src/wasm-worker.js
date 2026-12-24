@@ -21,7 +21,7 @@ self.onmessage = async ({data:{action,bytes,preferred}}) => {
       frame={width,height,pixels:view.slice()};
     };
     const flush=()=>{if(out){self.postMessage({log:out});out='';}};
-    stdio(env,()=>instance.exports.memory,text=>{out+=text;if(out.length>=4096)flush();});
+    stdio(env,()=>instance.exports.memory,text=>{out+=text;if(out.length>=4096&&!/\x1b(?:\[[0-9;]{0,48})?$/.test(out))flush();});
     const wasi_snapshot_preview1 = {proc_exit(code){exit=code; throw new Error('proc_exit');}};
     const imports = {env,wasi_snapshot_preview1};
     const requested=WebAssembly.Module.imports(module);

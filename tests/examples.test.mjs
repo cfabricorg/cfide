@@ -63,7 +63,10 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
     stdio(env,()=>instance.exports.memory,t=>text+=t);
     const {instance}=await WebAssembly.instantiate(bytes,{env});
     const rc=instance.exports.main();
-    if(example(path).group==='Graphics')assert.ok(colors>100,name);
+    if(name==='sierpinski.c'){
+      assert.match(text,/\x1b\[38;5;39m█/);
+      assert.equal(text.match(/█/g).length,81);
+    }else if(example(path).group==='Graphics')assert.ok(colors>100,name);
     else if(name in results)assert.equal(Number(rc),results[name],name);
     else assert.equal(text.trim(),printed[name],name);
   }
