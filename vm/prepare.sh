@@ -17,7 +17,7 @@ cp "$CFABRIC_SRC/cfabric" "$TMP/cfabric"
 # Download the original archive unless a verified local copy is supplied.
 if [ -n "${DISK_ARCHIVE:-}" ]; then cp "$DISK_ARCHIVE" "$TMP/disk.tar.gz"; else curl --fail --location --retry 2 https://bellard.org/tinyemu/diskimage-linux-riscv-2018-09-23.tar.gz -o "$TMP/disk.tar.gz"; fi
 printf '808ecc1b32efdd76103172129b77b46002a616dff2270664207c291e4fde9e14  %s\n' "$TMP/disk.tar.gz" | sha256sum -c -
-tar -xzf "$TMP/disk.tar.gz" -C "$TMP" diskimage-linux-riscv-2018-09-23/root-riscv64.bin diskimage-linux-riscv-2018-09-23/bbl64.bin diskimage-linux-riscv-2018-09-23/kernel-riscv64.bin
+tar -xzf "$TMP/disk.tar.gz" -C "$TMP" diskimage-linux-riscv-2018-09-23/root-riscv64.bin diskimage-linux-riscv-2018-09-23/bbl64.bin diskimage-linux-riscv-2018-09-23/kernel-riscv64.bin diskimage-linux-riscv-2018-09-23/patches
 IMG="$TMP/diskimage-linux-riscv-2018-09-23"; cp "$IMG/root-riscv64.bin" "$TMP/root.img"
 "$E2FSCK" -fy "$TMP/root.img" || [ "$?" = 1 ]
 size=40
@@ -42,5 +42,6 @@ OUT="$TMP/toolchain"; mkdir "$OUT"; cp "$IMG/bbl64.bin" "$IMG/kernel-riscv64.bin
 gzip -n -9 -c "$TMP/root.img" > "$OUT/root.img.gz"
 sh "$ROOT/vm/build-emulator.sh" "$TINYEMU_SRC" "$OUT"
 cp "$CFABRIC_SRC/LICENSE" "$OUT/CFabric-LICENSE.txt"
+tar -czf "$OUT/guest-patches.tar.gz" -C "$IMG" patches
 mkdir -p "$ROOT/public/toolchain"; cp "$OUT/"* "$ROOT/public/toolchain/"
 printf 'Browser toolchain prepared: %s\n' "$ROOT/public/toolchain"

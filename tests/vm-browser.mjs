@@ -5,12 +5,22 @@ import {readFile} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 const root=resolve('dist');
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.wasm':'application/wasm','.css':'text/css'};
-const server=createServer(async(req,res)=>{try{const path=resolve(root,'.'+(req.url==='/'?'/index.html':req.url));if(!path.startsWith(root+'/'))throw Error();const bytes=await readFile(path);res.writeHead(200,{'Content-Type':types[extname(path)]||'application/octet-stream'});res.end(req.method==='HEAD'?undefined:bytes);}catch{res.writeHead(404);res.end();}});
+const base='/cfide/';
+const server=createServer(async(req,res)=>{
+  try {
+    if(!req.url.startsWith(base))throw Error();
+    const path=resolve(root,req.url.slice(base.length)||'index.html');
+    if(!path.startsWith(root+'/'))throw Error();
+    const bytes=await readFile(path);
+    res.writeHead(200,{'Content-Type':types[extname(path)]||'application/octet-stream'});
+    res.end(req.method==='HEAD'?undefined:bytes);
+  } catch {res.writeHead(404);res.end();}
+});
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
 try {
   const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(`http://127.0.0.1:${server.address().port}`);
+  await page.goto(`http://127.0.0.1:${server.address().port}${base}`);
   await page.waitForFunction(()=>document.querySelector('#backend').textContent.includes('RISC-V Linux'));
   async function run(expected,target='wasm'){
     await page.locator('#clear').click();await page.locator('#target').selectOption(target);await page.locator('#run').click();

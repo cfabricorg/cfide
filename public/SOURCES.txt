@@ -1,0 +1,21 @@
+CF IDE
+https://github.com/cfabricorg/cfide/releases
+See LICENSE, licenses.md and WABT-LICENSE.txt for the app and browser libraries.
+The release source includes vm/prepare.sh, vm/build-emulator.sh and the guest
+helper. Build instructions and toolchain versions are in README.md and CI.
+
+CFabric and TinyEMU (see toolchain/*-LICENSE.txt)
+https://github.com/cfabricorg/cfabric/tree/0788190ef117ae768eb9bd368887d09dfa9b721a
+https://github.com/fernandotcl/TinyEMU/tree/56ba49be40a3d24b65bcb3ec2180f2bdddd7b0c3
+
+RISC-V guest
+https://bellard.org/tinyemu/diskimage-linux-riscv-2018-09-23.tar.gz
+The boot loader and kernel are unmodified upstream binaries. The root
+filesystem is resized to add the compiler and helper. Upstream patches,
+kernel configurations and source revisions are in toolchain/guest-patches.tar.gz.
+https://github.com/riscv-software-src/riscv-pk/tree/ac2c910b18c3e36cfd85080472e78ad2fe484325
+https://github.com/riscvarchive/riscv-linux/tree/a3b1e7acc6a181e04e9a943942084395df4498dd
+https://busybox.net/downloads/busybox-1.21.1.tar.bz2
+https://sourceware.org/git/?p=glibc.git
+https://github.com/bminor/glibc/tree/e0910f1d3278f05439fb434ee528fc9be1b6bd5e
+See GPL-2 for Linux and BusyBox and LGPL-2.1 for glibc.

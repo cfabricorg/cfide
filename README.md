@@ -1,8 +1,16 @@
 # CF IDE
 
-[![CI](https://github.com/cfabricorg/webide/actions/workflows/ci.yml/badge.svg)](https://github.com/cfabricorg/webide/actions/workflows/ci.yml)
+[![CI](https://github.com/cfabricorg/cfide/actions/workflows/ci.yml/badge.svg)](https://github.com/cfabricorg/cfide/actions/workflows/ci.yml)
 
 A small browser project editor and CFabric playground, with a responsive split source/generated-code view. No account or hosted compilation service.
+
+[Open CF IDE](https://cfabricorg.github.io/cfide/) and press **Run** to compile the sample in your browser. The first build downloads about 9 MB of guest assets. Projects stay in this browser. Use **ZIP** to back them up.
+
+## Releases
+
+Push a numeric `MAJOR.MINOR.PATCH` tag, for example `git push origin 0.1.1` after creating it with `git tag 0.1.1`. Once both CI jobs pass, GitHub Actions deploys the tested static build to Pages and attaches it to the [release](https://github.com/cfabricorg/cfide/releases). Branches, pull requests, prefixed tags and prereleases do not deploy.
+
+To self-host, extract `cfide-<version>.tar.gz` into an empty directory and serve it over HTTP, for example with `python3 -m http.server 8000 --bind 127.0.0.1`. Open http://127.0.0.1:8000/. The archive includes the browser compiler and Linux shell.
 
 ## Run
 

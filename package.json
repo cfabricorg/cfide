@@ -10,16 +10,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/cfabricorg/webide.git"
+    "url": "git+https://github.com/cfabricorg/cfide.git"
   },
   "keywords": [],
   "author": "",
   "license": "MIT",
   "type": "module",
   "bugs": {
-    "url": "https://github.com/cfabricorg/webide/issues"
+    "url": "https://github.com/cfabricorg/cfide/issues"
   },
-  "homepage": "https://github.com/cfabricorg/webide#readme",
+  "homepage": "https://cfabricorg.github.io/cfide/",
   "dependencies": {
     "@codemirror/lang-cpp": "^6.0.3",
     "@codemirror/lang-javascript": "^6.2.5",

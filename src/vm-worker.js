@@ -33,7 +33,7 @@ self.onmessage=async({data})=>{
   try{
     const {base,path,run,files}=data;shell=data.action==='shell';
     const preset=shell?null:resolveBuild(data);
-    const url=new URL('tinyemu.mjs',base).href;
+    const url=new URL('tinyemu.js',base).href;
     const [{default:factory},bios,kernel,root]=await Promise.all([import(/* @vite-ignore */url),fetchAsset(new URL('bbl64.bin',base).href),fetchAsset(new URL('kernel-riscv64.bin',base).href),fetchAsset(new URL('root.img.gz',base).href,true)]);
     let consoleText='',ready=false,started=false,t0;
     instance=await factory({onConsole(bytes){const text=decoder.decode(bytes,{stream:true});consoleText=(consoleText+text).slice(-4096);self.postMessage({log:text});if(!ready&&consoleText.includes('~ # '))ready=true;},locateFile:name=>new URL(name,base).href});
