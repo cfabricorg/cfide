@@ -1,0 +1,29 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/checkout@v4
+        with:
+          repository: cfabricorg/cfabric
+          ref: 0788190ef117ae768eb9bd368887d09dfa9b721a
+          path: toolchain-source
+          persist-credentials: false
+      - run: make -C toolchain-source -j2 cfabric CF_RT_HTTP=0
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+        env:
+          CFABRIC: ${{ github.workspace }}/toolchain-source/cfabric
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/browser.mjs
+        env:
+          CFABRIC: ${{ github.workspace }}/toolchain-source/cfabric
