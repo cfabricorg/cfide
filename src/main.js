@@ -150,7 +150,7 @@ function renderAnalysis(){
   }
   for(const b of panes)b.classList.toggle('selected',b.dataset.pane===pane);
   if(!r){$('analysis').textContent='Build a source file or select a binary.';return;}
-  for(const [key,value] of [['Mode',r.mode],['Tool',r.tool],['Build',r.buildMs==null?null:r.buildMs.toFixed(2)+' ms'],['Guest build',r.guestBuildMs==null?null:r.guestBuildMs.toFixed(2)+' ms'],['Guest run',r.guestRunMs==null?null:r.guestRunMs.toFixed(2)+' ms'],['Guest request',r.guestWallMs==null?null:r.guestWallMs.toFixed(2)+' ms'],['Run',r.runMs==null?null:r.runMs.toFixed(3)+' ms'],['Binary',r.bytes?.length+' B'],['Instructions',r.instructions],['Exports',r.functions?.length]]){if(value==null)continue;const s=document.createElement('span');s.textContent=key+' · '+value;$('metrics').append(s);}
+  for(const [key,value] of [['Mode',r.mode],['Exit',r.guestRunMs==null?undefined:r.exit],['Tool',r.tool],['Build',r.buildMs==null?null:r.buildMs.toFixed(2)+' ms'],['Guest build',r.guestBuildMs==null?null:r.guestBuildMs.toFixed(2)+' ms'],['Guest run',r.guestRunMs==null?null:r.guestRunMs.toFixed(2)+' ms'],['Guest request',r.guestWallMs==null?null:r.guestWallMs.toFixed(2)+' ms'],['Run',r.runMs==null?null:r.runMs.toFixed(3)+' ms'],['Binary',r.bytes?.length+' B'],['Instructions',r.instructions],['Exports',r.functions?.length]]){if(value==null)continue;const s=document.createElement('span');s.textContent=key+' · '+value;$('metrics').append(s);}
   const missing=r.tool==='r2'?'r2 found no function here. Try r2 /tmp/program in the Linux shell.':
     r.text?'This target emits text. Select a binary output for r2 analysis.':'No r2 analysis for this file.';
   $('analysis').textContent=pane==='bytes'?hex(r.bytes):pane==='pseudo'?r.pseudo||missing:
@@ -204,7 +204,7 @@ function fromBase64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0));}
 function controls() {
   const t=selection(),data=files.get(active),wasmFile=isWasm(data);
   const canRun=wasmFile||t.os==='wasm'||(t.os==='native'&&(backend?backend.allowNativeRun:vmAvailable));
-  $('configure').firstElementChild.textContent=t.os==='wasm'?t.arch:t.os==='native'?'Native':t.os+' · '+t.arch;
+  $('configure').firstElementChild.textContent=t.os==='wasm'?t.arch:t.os==='native'?(vmAvailable&&!backend?'RV64 guest':'Native'):t.os+' · '+t.arch;
   $('build').disabled=!!job||!data;
   $('run').disabled=$('build').disabled||!canRun;
   $('run').title=canRun?'':t.os==='native'?'Native execution requires --allow-native-run':'Cross targets are build-only';

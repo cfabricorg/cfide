@@ -107,7 +107,7 @@ self.onmessage=async({data})=>{
           const length=view.getUint32(36,true);
           const analysis=length&&length<=1048576?parseR2(decoder.decode(instance.HEAPU8.subarray(end,end+length))):{};
           self.postMessage({...analysis,bytes,name:preset.os==='native'?'program.rv64':preset.name,
-            mode:'Emulated RV64 compiler → '+preset.arch+' · '+preset.os,guestWallMs:performance.now()-t0,
+            mode:'Emulated RV64 compiler → '+(preset.os==='native'?'RV64 · Linux':preset.arch+' · '+preset.os),guestWallMs:performance.now()-t0,
             guestBuildMs:Number(view.getBigUint64(16,true))/1e6,
             guestRunMs:run&&preset.os==='native'?Number(view.getBigUint64(24,true))/1e6:undefined,exit},[bytes.buffer]);
           return;
