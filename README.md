@@ -12,6 +12,16 @@ Use the bottom bar to switch between **Files**, **Editor**, **Inspect** and **Te
 
 In **Terminal → Linux shell**, tap **Ctrl** once and then a letter, for example **C** to interrupt a command. **Esc** leaves insert mode in vi. **Tab** completes a command and **↑** recalls the previous one. The keyboard button hides or shows the phone keyboard without closing the shell.
 
+## Examples and terminal I/O
+
+Choose **Files → Examples** to open a sample in any project. Edited files are preserved. The picker selects Wasm for runnable examples and Linux x64 Object for the standalone V sample. No V standard library is bundled. Try MiniPerl factorial, Python primes or the C echo program.
+
+CFabric compiles ordinary programs. C uses `main`, Python runs top-level statements such as `print(sum_to(100))`, and older function-only examples can still export `run`. A process return value is an exit status. Use `printf` to print the full value.
+
+The Wasm runner handles basic CFabric `printf` formats, `puts`, `putchar` and `write`. Interactive `getchar` and `read` require WebAssembly JavaScript Promise Integration. Tap the terminal, type a line and press Enter. Use **RV64 guest** for ordinary Linux stdio, including `fgets(buf, sizeof buf, stdin)`, or if your browser lacks that feature. The local HTTP compiler bridge does not accept interactive input. Python's `input()` is unavailable in the pinned compiler.
+
+Use **Files → URL** for HTTPS files and ZIPs up to 16 MiB. The browser sends no credentials. Cross-origin servers must allow CORS. This import runs outside the VM. The guest has no network interface.
+
 ## GitHub Pages and releases
 
 Every push to `main` updates [GitHub Pages](https://cfabricorg.github.io/cfide/) once both CI jobs pass. Pull requests and other branches run the tests without deploying.
@@ -51,7 +61,7 @@ The browser VM bundles radare2. **ASM**, **Functions** and **Pseudocode** show `
 
 ## Static browser compiler and Linux shell (optional)
 
-Prepare the RISC-V toolchain once, then serve the generated `dist/` directory from any static web server. Compilation and native RV64 execution occur in an isolated TinyEMU Linux guest inside a Web Worker; CFabric-generated Wasm runs separately in the browser's own WebAssembly engine. No compiler server or external service is contacted. The toolchain is lazy loaded on the first action (about 17 MB of assets); the VM has 384 MiB guest RAM, so this is not yet a low-memory mobile solution. The editor works without the VM.
+Prepare the RISC-V toolchain once, then serve the generated `dist/` directory from any static web server. Compilation and native RV64 execution occur in an isolated TinyEMU Linux guest inside a Web Worker; CFabric-generated Wasm runs separately in the browser's own WebAssembly engine. Compilation runs locally. The toolchain is lazy loaded on the first action (about 17 MB of assets); the VM has 384 MiB guest RAM, so this is not yet a low-memory mobile solution. The editor works without the VM.
 
 Prerequisites on a Linux build host: Node 22+, GNU make, a RISC-V 64-bit Linux cross compiler (tested with [Bootlin GCC 12.3 glibc](https://toolchains.bootlin.com/downloads/releases/toolchains/riscv64-lp64d/tarballs/)), Emscripten 4.0.22, e2fsprogs, curl, gzip, and Git. Use separate source checkouts and preserve the cross compiler's executable basename (Bootlin uses wrapper symlinks).
 
@@ -81,7 +91,7 @@ The prepare script checks the SHA-256 of Fabrice Bellard's upstream [RISC-V Linu
 
 ## Roadmap / important limits
 
-With optional toolchain assets, the static build performs real compilation and run without a backend, using a pinned compact CFabric configuration (C, Fab, TypeScript, Python and selected micro frontends). The browser VM uses its own emulated RV64 Linux host. The unprepared static build remains an editor plus Wasm runner. Guest clock build/run durations and host wall-clock guest request duration are separate; the latter includes guest transfer and execution if requested, but excludes VM boot. These are not comparable to native machine performance. The browser VM's old Linux image is isolated and must not be used as a general network-connected system. Remaining work: low-memory mobile VM, two-way sync for the terminal, CFabric LSP once available, source-line mapping, package builds, radare2 Wasm + DQ, and native system-WebView packaging (reuse the radare2 web UI shim after checking the LGPL-3.0 licensing/attribution). No Electron. The desktop and mobile layouts share the same static frontend.
+With optional toolchain assets, the static build performs real compilation and run without a backend, using the pinned CFabric frontends, including MiniPerl and the micro languages. The browser VM uses its own emulated RV64 Linux host. The unprepared static build remains an editor plus Wasm runner. Guest clock build/run durations and host wall-clock guest request duration are separate; the latter includes guest transfer and execution if requested, but excludes VM boot. These are not comparable to native machine performance. The browser VM's old Linux image is isolated and must not be used as a general network-connected system. Remaining work: low-memory mobile VM, two-way sync for the terminal, CFabric LSP once available, source-line mapping, package builds, radare2 Wasm + DQ, and native system-WebView packaging (reuse the radare2 web UI shim after checking the LGPL-3.0 licensing/attribution). No Electron. The desktop and mobile layouts share the same static frontend.
 
 ## Test
 
