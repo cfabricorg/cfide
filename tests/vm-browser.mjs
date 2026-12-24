@@ -41,6 +41,8 @@ try {
   await page.getByRole('button',{name:'examples/sum.ts',exact:true}).click();await run(/run\(\) → 5050/);
   await page.getByRole('button',{name:'examples/sum.py',exact:true}).click();await run(/run\(\) → 5050/);
   await page.getByRole('button',{name:'main.c',exact:true}).first().click();await run(/Guest exit: 186/,'native');
+  assert.match(await pane('code'),/\b(ret|addi)\b/);
+  assert.match(await pane('pseudo'),/main|entry0/);
   await page.locator('#target').selectOption('windows');
   await page.locator('#arch').selectOption('arm64');
   await page.locator('#format').selectOption('Object');
@@ -56,6 +58,14 @@ try {
   await page.locator('#clear').click();await page.locator('#shell').click();await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Last build: /tmp/program'),{},{timeout:60000});
   await page.locator('#terminal .xterm').click();await page.keyboard.type('r2 -v');await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('radare2 6.'),{},{timeout:15000});await page.locator('#shell').click();assert.deepEqual(errors,[]);
+  await page.locator('#file-input').setInputFiles({name:'ask.c',mimeType:'text/plain',
+    buffer:Buffer.from('#include <stdio.h>\nint main(void){char name[64];printf("Name? ");if(fgets(name,sizeof(name),stdin))printf("Hello %s",name);return 0;}')});
+  await page.waitForFunction(()=>document.querySelector('#path').textContent==='ask.c');
+  await page.selectOption('#target','native');
+  await page.click('#run');
+  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Name?'),{},{timeout:60000});
+  await page.keyboard.type('Pancake');await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Hello Pancake'));
   console.log('Static browser smoke: C/TS/Python → Wasm, native RV64 execution, real Unix shell');
   const phone=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
   phone.on('pageerror',e=>errors.push(e.message));

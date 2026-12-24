@@ -16,14 +16,50 @@ self.onmessage = async ({data:{action,bytes,preferred}}) => {
     stdio(env,()=>instance.exports.memory,text=>{out+=text;if(out.length>=4096)flush();});
     const wasi_snapshot_preview1 = {proc_exit(code){exit=code; throw new Error('proc_exit');}};
     const imports = {env,wasi_snapshot_preview1};
-    for (const i of WebAssembly.Module.imports(module)) {
+    const requested=WebAssembly.Module.imports(module);
+    const interactive=requested.some(i=>i.module==='env'&&['read','getchar','fgets'].includes(i.name));
+    if(interactive){
+      if(!WebAssembly.Suspending)throw Error('For interactive input in this browser, select Native (RV64 guest).');
+      let line=new Uint8Array(),eof=false;
+      async function take(count,stopAtNewline=false){
+        if(!count||eof)return new Uint8Array();
+        if(!line.length){
+          flush();
+          self.postMessage({stdin:true});
+          const text=await new Promise(resolve=>{self.onmessage=e=>resolve(e.data.input);});
+          eof=text===null;
+          line=new TextEncoder().encode(text??'');
+        }
+        const newline=stopAtNewline?line.indexOf(10):-1;
+        const chunk=line.subarray(0,newline<0?count:Math.min(count,newline+1));
+        line=line.subarray(chunk.length);
+        return chunk;
+      }
+      env.getchar=new WebAssembly.Suspending(async()=>BigInt((await take(1))[0]??-1));
+      env.read=new WebAssembly.Suspending(async(fd,ptr,count)=>{
+        if(Number(fd)!==0||count<0)return -1n;
+        const chunk=await take(Number(count));
+        new Uint8Array(instance.exports.memory.buffer,Number(ptr),chunk.length).set(chunk);
+        return BigInt(chunk.length);
+      });
+      env.fgets=new WebAssembly.Suspending(async(ptr,count)=>{
+        if(count<2)return 0n;
+        const chunk=await take(Number(count)-1,true);
+        if(!chunk.length)return 0n;
+        const dest=new Uint8Array(instance.exports.memory.buffer,Number(ptr),chunk.length+1);
+        dest.set(chunk);dest[chunk.length]=0;
+        return ptr;
+      });
+    }
+    for (const i of requested) {
       if (i.kind !== 'function' || !Object.hasOwn(imports,i.module) || !Object.hasOwn(imports[i.module],i.name)) throw Error(`Unsupported import: ${i.module}.${i.name}`);
     }
     instance = await WebAssembly.instantiate(module,imports);
     const name = [preferred,'main','run','_start'].filter(Boolean).find(key=>typeof instance.exports[key]==='function');
     if (!name) throw Error('No main, run or _start export');
     const start = performance.now(); let result;
-    try { result = instance.exports[name](); } catch (e) { if(exit===undefined) throw e; result=exit; }
+    const entry=instance.exports[name];
+    try { result = interactive?await WebAssembly.promising(entry)():entry(); } catch (e) { if(exit===undefined) throw e; result=exit; }
     flush();
     self.postMessage({text:`${name}() → ${String(result)}`, runMs:performance.now()-start});
   } catch(e) { self.postMessage({error:String(e.message||e)}); }

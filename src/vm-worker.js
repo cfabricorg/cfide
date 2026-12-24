@@ -30,7 +30,7 @@ function request(files,path,preset,run,artifact){
   return bytes;
 }
 async function fetchAsset(url,compressed=false){const response=await fetch(url);if(!response.ok)throw Error('Guest asset unavailable: '+url);if(!compressed)return new Uint8Array(await response.arrayBuffer());return new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());}
-let instance, shell=false, pending='';
+let instance, shell=false, interactive=false, pending='';
 function input(text){
   const bytes=encoder.encode(text);
   if(!bytes.length)return;
@@ -50,7 +50,7 @@ self.onmessage=async({data})=>{
     return;
   }
   if(data.input!==undefined){
-    if(!shell)return;
+    if(!interactive)return;
     if(pending===null)input(data.input);
     else if(pending.length+data.input.length<=65536)pending+=data.input;
     else self.postMessage({log:'\r\nGuest input buffer full.\r\n'});
@@ -60,6 +60,7 @@ self.onmessage=async({data})=>{
   try{
     const {base,path,run,files}=data;shell=data.action==='shell';
     const preset=shell?null:resolveBuild(data);
+    interactive=shell||(run&&preset.os==='native');
     const url=new URL('tinyemu.js',base).href;
     const [{default:factory},bios,kernel,root]=await Promise.all([import(/* @vite-ignore */url),fetchAsset(new URL('bbl64.bin',base).href),fetchAsset(new URL('kernel-riscv64.bin',base).href),fetchAsset(new URL('root.img.gz',base).href,true)]);
     let output='',prompt='',started=false,t0;
@@ -82,6 +83,7 @@ self.onmessage=async({data})=>{
             started=true;
             input(shell?'cfide-guest && cd /project\n':'cfide-guest\n');
             t0=performance.now();
+            if(!shell&&interactive){input(pending);pending=null;}
           }
           prompt=started?'':prompt.slice(-3);
         }else if(shell&&pending!==null){

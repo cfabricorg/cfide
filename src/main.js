@@ -158,7 +158,27 @@ function renderAnalysis(){
 }
 for(const b of panes)b.onclick=()=>{pane=b.dataset.pane;renderAnalysis();};
 $('download').onclick=()=>{if(result)download(result.name,result.bytes);};
-function wasm(action,bytes,signal,preferred){return workerCall(new Worker(new URL('./wasm-worker.js',import.meta.url),{type:'module'}),{action,bytes,preferred},signal,30000,t=>term.write(cleanText(t)));}
+let guestInput,stdin,inputLine='';
+function readLine(send){
+  stdin=send;
+  term.focus();
+}
+function programInput(data){
+  if(data==='\x03'){job.abort();return;}
+  if(data.startsWith('\x1b'))return;
+  for(const c of data.replace(/\r\n?/g,'\n')){
+    if(c==='\x7f'||c==='\b'){
+      if(inputLine){inputLine=Array.from(inputLine).slice(0,-1).join('');term.write('\b \b');}
+    }else if(c==='\n'||(c>=' '&&inputLine.length<65535)){
+      inputLine+=c;term.write(c);
+    }
+  }
+  if(inputLine.includes('\n')||data==='\x04'){
+    stdin(inputLine||null);
+    stdin=null;inputLine='';
+  }
+}
+function wasm(action,bytes,signal,preferred){return workerCall(new Worker(new URL('./wasm-worker.js',import.meta.url),{type:'module'}),{action,bytes,preferred},signal,30000,t=>term.write(cleanText(t)),readLine);}
 async function inspectBinary(bytes,name){
   const task=inspection=new AbortController();
   try{
@@ -226,7 +246,12 @@ async function build(run=false) {
       if(!backend){
         if(!vmAvailable)throw Error('Compiler unavailable: prepare the browser toolchain, start npm start or import a Wasm module.');
         log('Booting isolated RISC-V Linux…');
-        r=await workerCall(vmWorker(),{action:'build',base:vmBase,files,path,target,flags,run},signal,120000,t=>term.write(t));
+        const worker=vmWorker();
+        if(run&&preset.os==='native'){
+          guestInput=worker;
+          term.focus();
+        }
+        r=await workerCall(worker,{action:'build',base:vmBase,files,path,target,flags,run},signal,120000,t=>term.write(t));
         if(run&&preset.os==='native')log('Guest exit: '+r.exit);
       }else{
         const response=await fetch('./api/build',{method:'POST',
@@ -259,7 +284,7 @@ async function build(run=false) {
       if(!run&&document.body.dataset.view==='output')showPanel('inspect');
     }
   }catch(e){log(signal.aborted?'Stopped':e.message);}
-  finally{job=null;controls();term.write('cf> ');}
+  finally{guestInput=stdin=null;inputLine='';job=null;controls();term.write('cf> ');}
 }
 $('build').onclick=()=>build();
 $('run').onclick=()=>build(true);
@@ -299,6 +324,8 @@ function queryR2(cmd) {
 }
 term.onData(data=>{
   if(shellWorker){shellWorker.postMessage({input:shellInput(data)});return;}
+  if(stdin)return programInput(data);
+  if(guestInput){guestInput.postMessage({input:data});return;}
   if(job||data.startsWith('\x1b'))return;
   for(const char of data){
     if(char==='\r'){

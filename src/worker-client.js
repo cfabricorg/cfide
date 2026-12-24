@@ -1,13 +1,22 @@
-export function workerCall(worker, message, signal, timeout=30000,onLog=()=>{}) {
+export function workerCall(worker, message, signal, timeout=30000,onLog=()=>{},onInput) {
   return new Promise((resolve,reject)=>{
     let timer;
     const finish=(error,value)=>{clearTimeout(timer);signal?.removeEventListener('abort',abort);worker.terminate();error?reject(error):resolve(value);};
     const abort=()=>finish(Error('Stopped'));
     if(signal?.aborted) return abort();
     signal?.addEventListener('abort',abort,{once:true});
-    worker.onmessage=({data})=>{if(data.log!==undefined){onLog(data.log);return;}finish(data.error?Error(data.error):null,data);};
+    const arm=()=>{timer=setTimeout(()=>finish(Error('Operation timed out')),timeout);};
+    worker.onmessage=({data})=>{
+      if(data.log!==undefined){onLog(data.log);return;}
+      if(data.stdin&&onInput){
+        clearTimeout(timer);
+        onInput(input=>{arm();worker.postMessage({input});});
+        return;
+      }
+      finish(data.error?Error(data.error):null,data);
+    };
     worker.onerror=e=>finish(Error(e.message||'Worker failed'));
-    timer=setTimeout(()=>finish(Error('Operation timed out')),timeout);
+    arm();
     worker.postMessage(message);
   });
 }

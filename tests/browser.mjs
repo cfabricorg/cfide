@@ -79,6 +79,13 @@ try {
   await page.evaluate(()=>{const t=document.querySelector('#target');t.value='wasm';t.dispatchEvent(new Event('change'));});
   await page.locator('#run').click();
   await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Sum 5050'));
+  await page.locator('#file-input').setInputFiles({name:'stdin.c',mimeType:'text/plain',
+    buffer:Buffer.from('#include <stdio.h>\nint main(void){printf("Letter? ");int c=getchar();printf("Got %c",c);return 0;}')});
+  await page.waitForFunction(()=>document.querySelector('#path').textContent==='stdin.c');
+  await page.click('#run');
+  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Letter?'));
+  await page.keyboard.type('A');await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Got A'));
   const file={name:'library.wasm',mimeType:'application/wasm',buffer:Buffer.from([0,97,115,109,1,0,0,0])};
   await page.locator('#file-input').setInputFiles([file,file]);
   await page.waitForFunction(()=>document.querySelector('#file-status').innerText.includes('Duplicate import'));
