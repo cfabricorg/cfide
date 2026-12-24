@@ -12,9 +12,11 @@ Use the bottom bar to switch between **Files**, **Editor**, **Inspect** and **Te
 
 In **Terminal → Linux shell**, tap **Ctrl** once and then a letter, for example **C** to interrupt a command. **Esc** leaves insert mode in vi. **Tab** completes a command and **↑** recalls the previous one. The keyboard button hides or shows the phone keyboard without closing the shell.
 
-## Releases
+## GitHub Pages and releases
 
-Push a numeric `MAJOR.MINOR.PATCH` tag, for example `git push origin 0.1.1` after creating it with `git tag 0.1.1`. Once both CI jobs pass, GitHub Actions deploys the tested static build to Pages and attaches it to the [release](https://github.com/cfabricorg/cfide/releases). Branches, pull requests, prefixed tags and prereleases do not deploy.
+Every push to `main` updates [GitHub Pages](https://cfabricorg.github.io/cfide/) once both CI jobs pass. Pull requests and other branches run the tests without deploying.
+
+To publish a downloadable [release](https://github.com/cfabricorg/cfide/releases), push a numeric `MAJOR.MINOR.PATCH` tag, for example `git push origin 0.1.1` after creating it with `git tag 0.1.1`. The tag builds and tests its own archive without changing the live site.
 
 To self-host, extract `cfide-<version>.tar.gz` into an empty directory and serve it over HTTP, for example with `python3 -m http.server 8000 --bind 127.0.0.1`. Open http://127.0.0.1:8000/. The archive includes the browser compiler and Linux shell.
 
