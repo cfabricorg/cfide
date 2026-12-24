@@ -84,3 +84,5 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
     #panels button{display:flex;justify-content:center;align-items:center;gap:7px;font-size:13px}
   }
 }
+
+#examples{margin:0 .5rem .5rem;min-width:0;flex-shrink:0}

@@ -16,13 +16,13 @@ try {
   await page.locator('#tabs [aria-label="main.c"]').click();
   await editor.focus();
   await page.keyboard.press('Control+z');
-  assert.match(await editor.innerText(),/^int main/);
+  assert.match(await editor.innerText(),/^#include/);
   // Switch files before the save timer fires, then build immediately after editing.
   await page.keyboard.press('Control+Home');
   await page.keyboard.type('X');
   await page.evaluate(()=>document.querySelector('#tree [aria-label="examples/sum.py"]').click());
   await page.locator('#tabs [aria-label="main.c"]').click();
-  assert.match(await editor.innerText(),/^Xint main/);
+  assert.match(await editor.innerText(),/^X#include/);
   await editor.focus();
   await page.keyboard.press('Control+Home');
   await page.keyboard.press('Delete');

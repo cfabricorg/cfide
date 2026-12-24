@@ -10,7 +10,7 @@ CFABRIC_SRC=$(cd "$CFABRIC_SRC" && pwd); TINYEMU_SRC=$(cd "$TINYEMU_SRC" && pwd)
 [ "$(git -C "$CFABRIC_SRC" rev-parse HEAD)" = 0788190ef117ae768eb9bd368887d09dfa9b721a ]
 [ "$(git -C "$TINYEMU_SRC" rev-parse HEAD)" = 56ba49be40a3d24b65bcb3ec2180f2bdddd7b0c3 ]
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-make -C "$CFABRIC_SRC" -j"${JOBS:-4}" CC="$CROSS_CC" FRONTENDS='c fab ts python' LEGACY_MICRO=1 CHECKED_C=0 CF_RT_HTTP=0 LDFLAGS='-static -lm -ldl' cfabric
+make -C "$CFABRIC_SRC" -j"${JOBS:-4}" CC="$CROSS_CC" CHECKED_C=0 CF_RT_HTTP=0 LDFLAGS='-static -lm -ldl' cfabric
 node "$ROOT/vm/targets.mjs" > "$TMP/targets.h"
 "$CROSS_CC" -Os -static -I"$TMP" "$ROOT/vm/guest.c" -o "$TMP/cfide-guest"
 cp "$CFABRIC_SRC/cfabric" "$TMP/cfabric"

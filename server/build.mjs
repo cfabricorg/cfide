@@ -31,7 +31,7 @@ export async function buildProject(request,{cf='cfabric',r2='r2',allowNativeRun=
   const {path,run}=request;
   const {os,arch,format,name:filename,args,text}=resolveBuild(request);
   const files=decodeProject(request.files);
-  if(!files.has(path)||! /\.(c|h|fab|ts|py|v|vala|rs|zig|s|tforth|lisp|swift|hc|pl)$/i.test(path))throw Error('Select a supported source file');
+  if(!files.has(path)||! /\.(c|h|fab|ts|py|v|vala|rs|zig|s|tforth|forth|lisp|swift|hc|holyc|pl|pm|go|js|lua|java|cpp|cc|cxx|php|bas|jl|r|f90|f|pas|cs|nim|m|chpl|odin|d|adb|ads|mojo|wren|fs|fth|4th|dyn|dynamo|i)$/i.test(path))throw Error('Select a supported source file');
   if(arch==='n64'&&!files.has('ipl3.z64'))throw Error('N64 requires ipl3.z64 in the project root');
   if(run&&os==='native'&&!allowNativeRun)throw Error('Native execution disabled; restart with --allow-native-run for trusted code');
   const dir=await mkdtemp(join(tmpdir(),'cfide-'));

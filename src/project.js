@@ -37,9 +37,9 @@ export function isText(path, bytes) {
   try { return !new TextDecoder('utf-8', {fatal:true}).decode(bytes).includes('\0'); } catch { return false; }
 }
 export function defaultFiles() { return new Map([
-  ['main.c', encoder.encode('int main(void) {\n    int sum = 0;\n    for (int i = 1; i <= 100; i++)\n        sum += i;\n    return sum;\n}\n')],
-  ['examples/sum.ts', encoder.encode('function run(): number {\n    let sum: number = 0;\n    for (let i: number = 1; i <= 100; i++) sum += i;\n    return sum;\n}\n')],
-  ['examples/sum.py', encoder.encode('def run():\n    total = 0\n    for i in range(1, 101):\n        total += i\n    return total\n')],
+  ['main.c', encoder.encode('#include <stdio.h>\n\nint main(void) {\n    int sum = 0;\n    for (int i = 1; i <= 100; i++)\n        sum += i;\n    printf("Sum = %d\\n", sum);\n    return 0;\n}\n')],
+  ['examples/sum.ts', encoder.encode('function main(): number {\n    let sum: number = 0;\n    for (let i: number = 1; i <= 100; i++) sum += i;\n    return sum;\n}\n')],
+  ['examples/sum.py', encoder.encode('def sum_to(n):\n    total = 0\n    for i in range(1, n + 1):\n        total += i\n    return total\n\nprint("Sum =", sum_to(100))\n')],
 ]); }
 export function database() {
   return new Promise((resolve,reject) => {

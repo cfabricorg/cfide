@@ -107,6 +107,33 @@ function add(entries){
   open(entries[0][0]);
   showPanel('work');
 }
+// The picker also serves saved projects. Never replace an edited example.
+const samples=defaultFiles();
+for(const [path,text] of Object.entries(import.meta.glob('../examples/*',{query:'?raw',import:'default',eager:true})))
+  samples.set(path.slice(3),encoder.encode(text));
+const languages={c:'C',py:'Python',ts:'TypeScript',pl:'MiniPerl',fab:'Fab',go:'Go',js:'JavaScript',
+  lisp:'Lisp',lua:'Lua',rs:'Rust',swift:'Swift',tforth:'Typed Forth',v:'V (x64 object)',vala:'Vala',zig:'Zig'};
+for(const path of samples.keys()){
+  const name=path.split('/').at(-1);
+  $('examples').add(new Option(languages[name.split('.').at(-1)]+' · '+name,path));
+}
+$('examples').onchange=()=>{
+  const path=$('examples').value;
+  $('examples').value='';
+  if(!path)return;
+  try{
+    const data=samples.get(path);
+    let name=path;
+    snapshot();
+    for(let i=2;files.has(name)&&decoder.decode(files.get(name))!==decoder.decode(data);i++)
+      name=path.replace(/(\.[^.]+)$/, '-'+i+'$1');
+    add([[name,data]]);
+    const v=path.endsWith('.v');
+    const choose=(id,value)=>{$(id).value=value;$(id).onchange();};
+    choose('target',v?'linux':path.endsWith('echo.c')&&!WebAssembly.Suspending&&vmAvailable&&!backend?'native':'wasm');
+    if(v){choose('arch','x64');choose('format','Object');}
+  }catch(error){fileError(error);}
+};
 function fileError(error){
   $('file-status').textContent=error.message;
   if(!shellWorker)log(error.message);

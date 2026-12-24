@@ -30,7 +30,7 @@ try {
     const terminal=await page.locator('#terminal').innerText();assert.match(terminal,expected);console.log(terminal.slice(-300));
     assert.match(await page.locator('#metrics').innerText(),/Emulated RV64 compiler/);
   }
-  await run(/main\(\) → 5050/);
+  await run(/Sum = 5050/);
   const pane=async name=>{
     await page.locator('[data-pane='+name+']').click();
     return page.innerText('#analysis');
@@ -38,9 +38,11 @@ try {
   assert.match(await pane('asm'),/i64.const/);
   assert.match(await pane('pseudo'),/entry0|main/);
   assert.match(await pane('afl'),/0x/);
-  await page.getByRole('button',{name:'examples/sum.ts',exact:true}).click();await run(/run\(\) → 5050/);
-  await page.getByRole('button',{name:'examples/sum.py',exact:true}).click();await run(/run\(\) → 5050/);
-  await page.getByRole('button',{name:'main.c',exact:true}).first().click();await run(/Guest exit: 186/,'native');
+  await page.getByRole('button',{name:'examples/sum.ts',exact:true}).click();await run(/main\(\) → 5050/);
+  await page.getByRole('button',{name:'examples/sum.py',exact:true}).click();await run(/Sum = 5050/);
+  await page.selectOption('#examples','examples/factorial.pl');
+  await run(/720/);
+  await page.getByRole('button',{name:'main.c',exact:true}).first().click();await run(/Guest exit: 0/,'native');
   assert.match(await pane('code'),/\b(ret|addi)\b/);
   assert.match(await pane('pseudo'),/main|entry0/);
   await page.locator('#target').selectOption('windows');
@@ -51,10 +53,10 @@ try {
   await page.locator('#download').waitFor({timeout:120000});
   assert.match(await page.locator('#analysis').innerText(),/64 aa/);
   assert.match(await pane('code'),/mov x/);
-  assert.match(await pane('pseudo'),/x5 =/);
+  assert.match(await pane('pseudo'),/reloc.printf/);
   await page.locator('#terminal .xterm').click();
   await page.keyboard.type('r2 pdc');await page.keyboard.press('Enter');
-  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('x5 ='));
+  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('reloc.printf'));
   await page.locator('#clear').click();await page.locator('#shell').click();await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Last build: /tmp/program'),{},{timeout:60000});
   await page.locator('#terminal .xterm').click();await page.keyboard.type('r2 -v');await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('radare2 6.'),{},{timeout:15000});await page.locator('#shell').click();assert.deepEqual(errors,[]);
@@ -75,7 +77,7 @@ try {
   await phone.locator('#editor .cm-content').waitFor();
   await tap('#panels [data-view=files]');
   await tap('#tree [aria-label="examples/sum.py"]');
-  assert.match(await phone.innerText('#editor'),/def run/);
+  assert.match(await phone.innerText('#editor'),/def sum_to/);
   await tap('#split');
   assert.ok(await phone.isVisible('#work')&&await phone.isVisible('#output'));
   await phone.setViewportSize({width:852,height:393});
@@ -135,7 +137,7 @@ try {
   assert.equal(await phone.innerText('#shell'),'Close shell');
   phone.once('dialog',d=>d.accept());
   await tap('#run');
-  await output(/run\(\) → 5050/);
+  await output(/Sum = 5050/);
   assert.equal(await phone.innerText('#shell'),'Linux shell');
   assert.deepEqual(errors,[]);
   console.log('Touch workspace: rotation, keyboard viewport, Linux rows, history, Ctrl+C and vi Escape');

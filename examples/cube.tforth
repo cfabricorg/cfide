@@ -1,0 +1,7 @@
+: cube ( i64 -- i64 )
+    dup dup * *
+;
+
+: main ( -- i64 )
+    5 cube
+;
