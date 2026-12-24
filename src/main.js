@@ -165,7 +165,7 @@ function controls() {
   const t=selection(),data=files.get(active),wasmFile=isWasm(data);
   const canRun=wasmFile||t.os==='wasm'||(t.os==='native'&&(backend?backend.allowNativeRun:vmAvailable));
   $('configure').firstElementChild.textContent=t.os==='wasm'?t.arch:t.os==='native'?'Native':t.os+' · '+t.arch;
-  $('build').disabled=!!job||!!shellWorker||!data;
+  $('build').disabled=!!job||!data;
   $('run').disabled=$('build').disabled||!canRun;
   $('run').title=canRun?'':t.os==='native'?'Native execution requires --allow-native-run':'Cross targets are build-only';
   $('stop').disabled=!job;
@@ -182,7 +182,11 @@ function invalidate() {
   controls();
 }
 async function build(run=false) {
-  if(job||shellWorker||!files.has(active))return;
+  if(job||!files.has(active))return;
+  if(shellWorker){
+    if(!confirm('Close the Linux shell to '+(run?'run':'build')+'? Shell-only changes will be lost. Editor files are saved separately.'))return;
+    closeShell();
+  }
   if(command){command='';term.write('\r\n');}
   showPanel('output');
   const path=active, data=snapshot().get(path), preset=selection();
