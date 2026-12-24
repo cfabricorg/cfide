@@ -28,6 +28,10 @@ function request(files,path,preset,run){
 async function fetchAsset(url,compressed=false){const response=await fetch(url);if(!response.ok)throw Error('Guest asset unavailable: '+url);if(!compressed)return new Uint8Array(await response.arrayBuffer());return new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());}
 let instance, shell=false;
 self.onmessage=async({data})=>{
+  if(data.resize){
+    if(instance&&shell)instance._cfvm_resize?.(data.resize.cols,data.resize.rows);
+    return;
+  }
   if(data.input!==undefined){if(instance&&shell){const input=encoder.encode(data.input);const p=instance._malloc(input.length);try{instance.HEAPU8.set(input,p);if(instance._cfvm_input(p,input.length))self.postMessage({log:'\r\nGuest input buffer full.\r\n'});}finally{instance._free(p);}}return;}
   if(instance)return;
   try{

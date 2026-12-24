@@ -20,7 +20,10 @@ let inspection;
 const vmBase=new URL('./toolchain/',document.baseURI).href;
 function vmWorker(){return new Worker(new URL('./vm-worker.js',import.meta.url),{type:'module'});}
 const term=new Terminal({convertEol:true, fontSize:12,theme:{background:'#101619',foreground:'#e4ecec',cursor:'#9ee3a8'}});
-const fit=new FitAddon(); term.loadAddon(fit); term.open($('terminal')); new ResizeObserver(()=>fit.fit()).observe($('terminal'));
+const fit=new FitAddon(); term.loadAddon(fit); term.open($('terminal'));
+new ResizeObserver(()=>{if($('terminal').clientWidth)fit.fit();}).observe($('terminal'));
+function resizeShell(){shellWorker?.postMessage({resize:{cols:term.cols,rows:term.rows}});}
+term.onResize(resizeShell);
 function log(text) { term.writeln(String(text).replace(/[\x00-\x08\x0b-\x1f\x7f]/g,c=>c==='\r'?'':'�')); }
 function scheduleSave(){
   if(!db)return;
@@ -164,6 +167,7 @@ $('shell').onclick=()=>{
   $('shell').textContent='Close shell';controls();
   worker.onerror=e=>{log(e.message);closeShell();};
   worker.onmessage=({data})=>{
+    if(data.ready)resizeShell();
     if(data.log!==undefined)term.write(data.log);
     if(data.error){log(data.error);closeShell();}
   };

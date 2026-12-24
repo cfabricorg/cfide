@@ -52,6 +52,9 @@ EMSCRIPTEN_KEEPALIVE int cfvm_input(const uint8_t *data,int size) {
     if(size<0 || (unsigned)size>sizeof(input)-(head-tail))return -1;
     for(int i=0;i<size;i++)input[head++&(sizeof(input)-1)]=data[i];return 0;
 }
+EMSCRIPTEN_KEEPALIVE void cfvm_resize(int cols, int rows) {
+    if(vm && vm->console_dev) virtio_console_resize_event(vm->console_dev,cols,rows);
+}
 EMSCRIPTEN_KEEPALIVE void cfvm_step(void) {
     if(!vm)return;
     if(vm->console_dev&&virtio_console_can_write_data(vm->console_dev)) {

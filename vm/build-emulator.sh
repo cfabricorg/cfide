@@ -12,5 +12,5 @@ for f in softfp virtio fs fs_utils simplefb pci json iomem cutils riscv_machine 
 done
 for bits in 32 64; do emcc $FLAGS -DMAX_XLEN=$bits -I"$TINYEMU" -c "$TINYEMU/riscv_cpu.c" -o "riscv_cpu$bits.o"; done
 emcc $FLAGS -I"$TINYEMU" -c "$HERE/bridge.c" -o bridge.o
-emcc -O2 *.o --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=worker -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=67108864 -sSTACK_SIZE=2097152 -sEXPORTED_RUNTIME_METHODS=HEAPU8 -sEXPORTED_FUNCTIONS=_malloc,_free,_cfvm_start,_cfvm_input,_cfvm_step -o "$OUT/tinyemu.js"
+emcc -O2 *.o --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=worker -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=67108864 -sSTACK_SIZE=2097152 -sEXPORTED_RUNTIME_METHODS=HEAPU8 -sEXPORTED_FUNCTIONS=_malloc,_free,_cfvm_start,_cfvm_input,_cfvm_resize,_cfvm_step -o "$OUT/tinyemu.js"
 cp "$TINYEMU/MIT-LICENSE.txt" "$OUT/TinyEMU-LICENSE.txt"
