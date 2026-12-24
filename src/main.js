@@ -9,6 +9,7 @@ import {Terminal} from '@xterm/xterm';
 import {FitAddon} from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import './style.css';
+import {showPanel,shellKeys} from './mobile.js';
 import {MAX_BYTES, validPath, validate, unpack, pack, isText, defaultFiles, database, restore, save, encoder, decoder} from './project.js';
 import {hex,isWasm} from './binary.js';
 import {compilerControls} from './controls.js';
@@ -19,8 +20,9 @@ const selection=compilerControls(invalidate);
 let inspection;
 const vmBase=new URL('./toolchain/',document.baseURI).href;
 function vmWorker(){return new Worker(new URL('./vm-worker.js',import.meta.url),{type:'module'});}
-const term=new Terminal({convertEol:true, fontSize:12,theme:{background:'#101619',foreground:'#e4ecec',cursor:'#9ee3a8'}});
+const term=new Terminal({convertEol:true, fontSize:matchMedia('(pointer:coarse)').matches?13:12,theme:{background:'#101619',foreground:'#e4ecec',cursor:'#9ee3a8'}});
 const fit=new FitAddon(); term.loadAddon(fit); term.open($('terminal'));
+const shellInput=shellKeys(term);
 new ResizeObserver(()=>{if($('terminal').clientWidth)fit.fit();}).observe($('terminal'));
 function resizeShell(){shellWorker?.postMessage({resize:{cols:term.cols,rows:term.rows}});}
 term.onResize(resizeShell);
@@ -47,11 +49,11 @@ const highlight=syntaxHighlighting(HighlightStyle.define([{tag:[tags.keyword,tag
 const theme=EditorView.theme({'&':{backgroundColor:'#171e22',color:'#e4ecec'},'.cm-gutters':{backgroundColor:'#171e22',color:'#789095'},'.cm-activeLine':{backgroundColor:'#ffffff0a'},'.cm-activeLineGutter':{backgroundColor:'#ffffff0a'},'.cm-cursor':{borderLeftColor:'#9ee3a8'},'.cm-selectionBackground':{background:'#354c4a'}},{dark:true});
 const editor=new EditorView({parent:$('editor')});
 function button(text, fn, label){const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(label)b.setAttribute('aria-label',label);return b;}
-function renderTree(){const root=$('tree');root.replaceChildren();let folders=[];for(const path of [...files.keys()].sort()){const parts=path.split('/'),dirs=parts.slice(0,-1);let i=0;while(i<dirs.length&&dirs[i]===folders[i])i++;for(;i<dirs.length;i++){const f=document.createElement('div');f.className='folder';f.style.paddingLeft=(i*12+6)+'px';f.textContent='▾ '+dirs[i];root.append(f);}folders=dirs;const row=document.createElement('div');row.className='file-row'+(path===active?' active':'');row.style.paddingLeft=dirs.length*12+'px';row.append(button(parts.at(-1),()=>open(path),path),button('×',()=>{if(confirm('Delete '+path+'?')){files.delete(path);invalidate();close(path);renderTree();scheduleSave();}},'Delete '+path));root.append(row);}}
+function renderTree(){const root=$('tree');root.replaceChildren();let folders=[];for(const path of [...files.keys()].sort()){const parts=path.split('/'),dirs=parts.slice(0,-1);let i=0;while(i<dirs.length&&dirs[i]===folders[i])i++;for(;i<dirs.length;i++){const f=document.createElement('div');f.className='folder';f.style.paddingLeft=(i*12+6)+'px';f.textContent='▾ '+dirs[i];root.append(f);}folders=dirs;const row=document.createElement('div');row.className='file-row'+(path===active?' active':'');row.style.paddingLeft=dirs.length*12+'px';row.append(button(parts.at(-1),()=>{if(active!==path)open(path);showPanel('work');},path),button('×',()=>{if(confirm('Delete '+path+'?')){files.delete(path);invalidate();close(path);renderTree();scheduleSave();}},'Delete '+path));root.append(row);}}
 function renderTabs(){const root=$('tabs');root.replaceChildren();for(const path of tabs){const item=document.createElement('div');item.className='tab'+(active===path?' selected':'');item.append(button(path.split('/').at(-1),()=>open(path),path),button('×',()=>close(path),'Close '+path));root.append(item);}}
-function open(path){if(!files.has(path))return;active=path;invalidate();if(!tabs.includes(path))tabs.push(path);const data=files.get(path),text=isText(path,data);$('path').textContent=path;$('editor').hidden=!text;$('binary-preview').hidden=text;if(text){editor.setState(EditorState.create({doc:decoder.decode(data),extensions:[basicSetup,theme,highlight,lang.of(mode(path)),EditorView.updateListener.of(u=>{if(u.docChanged){const next=encoder.encode(u.state.doc.toString());files.set(path,next);invalidate();scheduleSave();}})]}));}else{$('binary-preview').textContent=hex(data);if(isWasm(data))inspectBinary(data,path);}renderTabs();renderTree();scheduleSave();}
+function open(path){if(!files.has(path))return;active=path;invalidate();if(!tabs.includes(path))tabs.push(path);const data=files.get(path),text=isText(path,data);$('path').textContent=path;$('editor').hidden=!text;$('binary-preview').hidden=text;if(text){editor.setState(EditorState.create({doc:decoder.decode(data),extensions:[basicSetup,theme,highlight,EditorView.contentAttributes.of({autocorrect:'off',autocapitalize:'off'}),lang.of(mode(path)),EditorView.updateListener.of(u=>{if(u.docChanged){const next=encoder.encode(u.state.doc.toString());files.set(path,next);invalidate();scheduleSave();}})]}));}else{$('binary-preview').textContent=hex(data);if(isWasm(data))inspectBinary(data,path);}renderTabs();renderTree();scheduleSave();}
 function close(path){tabs=tabs.filter(p=>p!==path);if(active===path){active=null;invalidate();const next=tabs.at(-1);if(next)open(next);else{$('editor').hidden=true;$('binary-preview').hidden=true;$('path').textContent='No file open';}}renderTabs();renderTree();scheduleSave();}
-function add(entries){const next=validate(new Map([...files,...entries]));files=next;renderTree();const first=entries[0]?.[0];if(first)open(first);scheduleSave();}
+function add(entries){const next=validate(new Map([...files,...entries]));files=next;renderTree();const first=entries[0]?.[0];if(first){open(first);showPanel('work');}scheduleSave();}
 async function importFiles(list){try{let entries=[];for(const file of list){if(file.size>MAX_BYTES)throw Error('File exceeds 16 MiB');const data=new Uint8Array(await file.arrayBuffer());if(/\.zip$/i.test(file.name))entries.push(...unpack(data));else entries.push([file.webkitRelativePath||file.name,data]);}const conflicts=entries.filter(([p])=>files.has(p));if(conflicts.length&&!confirm('Replace '+conflicts.length+' existing file(s)?'))return;add(entries);log(`Imported ${entries.length} files`);}catch(e){log(e.message);}}
 function download(name,data,type='application/octet-stream'){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 $('import').onclick=()=>$('file-input').click();$('file-input').onchange=e=>{importFiles([...e.target.files]);e.target.value='';};$('export').onclick=()=>{try{download('cfide-project.zip',pack(files),'application/zip');}catch(e){log(e.message);}};
@@ -87,6 +89,7 @@ function fromBase64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0));}
 function controls() {
   const t=selection(),data=files.get(active),wasmFile=data&&isWasm(data);
   const canRun=wasmFile||t.os==='wasm'||(t.os==='native'&&(backend?backend.allowNativeRun:vmAvailable));
+  $('configure').firstElementChild.textContent=t.os==='wasm'?t.arch:t.os==='native'?'Native':t.os+' · '+t.arch;
   $('build').disabled=!!job||!!shellWorker||!data;
   $('run').disabled=$('build').disabled||!canRun;
   $('run').title=canRun?'':t.os==='native'?'Native execution requires --allow-native-run':'Cross targets are build-only';
@@ -105,6 +108,7 @@ function invalidate() {
 }
 async function build(run=false) {
   if(job||shellWorker||!files.has(active))return;
+  showPanel('output');
   const path=active, data=files.get(path), preset=selection();
   const target=preset.id, flags=preset.flags;
   invalidate();
@@ -146,7 +150,10 @@ async function build(run=false) {
         r.runMs=x.runMs;log(x.text);
       }
     }
-    if(!signal.aborted){setResult(r);log(`${r.bytes.length} bytes · ${r.mode}`);}
+    if(!signal.aborted){
+      setResult(r);log(`${r.bytes.length} bytes · ${r.mode}`);
+      if(!run&&document.body.dataset.view==='output')showPanel('inspect');
+    }
   }catch(e){log(signal.aborted?'Stopped':e.message);}
   finally{job=null;controls();term.write('cf> ');}
 }
@@ -156,15 +163,19 @@ $('stop').onclick=()=>job?.abort();
 $('clear').onclick=()=>{term.clear();command='';if(!shellWorker&&!job)term.write('cf> ');};
 function closeShell(){
   shellWorker?.terminate();shellWorker=null;
+  $('keys').hidden=true;
   $('shell').textContent='Linux shell';
-  term.write('\r\ncf> ');controls();
+  // Leave full-screen programs and restore the cursor when closing a running shell.
+  term.write('\x1b[?1049l\x1b[!p\x1b[?25h\r\ncf> ');controls();
 }
 $('shell').onclick=()=>{
   if(shellWorker)return closeShell();
   if(job)return;
-  command='';term.writeln('\r\nBooting an independent, isolated RISC-V Linux shell…');
+  command='';term.writeln('\r\nBooting isolated RISC-V Linux…');
   const worker=shellWorker=vmWorker();
   $('shell').textContent='Close shell';controls();
+  $('keys').hidden=false;
+  if($('keys').clientWidth)term.focus();
   worker.onerror=e=>{log(e.message);closeShell();};
   worker.onmessage=({data})=>{
     if(data.ready)resizeShell();
@@ -180,7 +191,7 @@ function queryR2(cmd) {
   log(output||'No r2 output for this build. Check radare2 is installed and the target has machine code.');
 }
 term.onData(data=>{
-  if(shellWorker){shellWorker.postMessage({input:data});return;}
+  if(shellWorker){shellWorker.postMessage({input:shellInput(data)});return;}
   if(job)return;
   for(const char of data){
     if(char==='\r'){

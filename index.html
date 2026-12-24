@@ -1,9 +1,74 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#101619"><title>CF IDE</title></head>
-<body><header><div class="brand"><span class="mark">cf</span> IDE</div><button id="toggle-files" aria-controls="files" aria-expanded="true">Files</button><span id="backend" role="status">Browser · local project</span><div class="toolbar"><label>Platform<select id="target"></select></label>
-<label>Architecture<select id="arch"></select></label>
-<label>Output<select id="format"></select></label>
-<details id="options"><summary>Flags</summary><div id="flags"></div></details>
-<button id="build">Build</button><button id="run" class="primary">Run</button><button id="stop" disabled>Stop</button></div></header>
-<code id="invocation"></code>
-<main><aside id="files"><div class="panel-title">Project <button id="new-file" aria-label="New file">+</button></div><div class="file-actions"><button id="import">Import</button><button id="export">ZIP</button><input id="file-input" type="file" multiple hidden></div><div id="tree" aria-label="Project files"></div><p class="hint">Drop source files or a ZIP here.</p></aside><section id="work"><nav id="tabs" aria-label="Open files"></nav><div id="editor" aria-label="Source editor"></div><pre id="binary-preview" hidden></pre><footer><span id="path"></span><span id="saved" role="status"></span></footer></section><section id="inspect"><nav aria-label="Inspector"><button data-pane="code" class="selected">Generated</button><button data-pane="bytes">Bytes</button><button data-pane="pseudo">Pseudocode</button></nav><div id="metrics" aria-live="polite"></div><pre id="analysis">Build a source file or select a WebAssembly binary to inspect it.</pre><button id="download" hidden>Download binary</button></section><section id="output"><div class="panel-title">Terminal / output <div><button id="shell" disabled>Linux shell</button> <button id="clear">Clear</button></div></div><div id="terminal"></div></section></main><script type="module" src="/src/main.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101619">
+  <title>CF IDE</title>
+</head>
+<body data-view="work">
+<header>
+  <div class="brand"><span class="mark">cf</span> <span>IDE</span></div>
+  <button id="toggle-files" aria-controls="files" aria-expanded="true">Files</button>
+  <button id="configure" aria-controls="settings" aria-expanded="false" aria-label="Compiler settings"><span></span> ▾</button>
+  <div id="settings">
+    <span id="backend" role="status">Browser · local project</span>
+    <div class="toolbar">
+      <label>Platform<select id="target"></select></label>
+      <label>Architecture<select id="arch"></select></label>
+      <label>Output<select id="format"></select></label>
+      <details id="options"><summary>Flags</summary><div id="flags"></div></details>
+    </div>
+    <code id="invocation"></code>
+  </div>
+  <div class="actions">
+    <button id="build">Build</button>
+    <button id="run" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4v16l13-8z"/></svg>Run</button>
+    <button id="stop" disabled>Stop</button>
+  </div>
+</header>
+<main>
+  <aside id="files">
+    <div class="panel-title">Project <button id="new-file" aria-label="New file">+</button></div>
+    <div class="file-actions"><button id="import">Import</button><button id="export">ZIP</button><input id="file-input" type="file" multiple hidden></div>
+    <div id="tree" aria-label="Project files"></div>
+    <p class="hint">Drop source files or a ZIP here.</p>
+  </aside>
+  <section id="work">
+    <nav id="tabs" aria-label="Open files"></nav>
+    <div id="editor" aria-label="Source editor"></div>
+    <pre id="binary-preview" hidden></pre>
+    <footer><span id="path"></span><span id="saved" role="status"></span></footer>
+  </section>
+  <div id="divider" role="separator" aria-label="Resize editor" tabindex="0" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50"></div>
+  <section id="inspect">
+    <nav aria-label="Inspector"><button data-pane="code" class="selected">Generated</button><button data-pane="bytes">Bytes</button><button data-pane="pseudo">Pseudocode</button></nav>
+    <div id="metrics" aria-live="polite"></div>
+    <pre id="analysis">Build a source file or select a binary.</pre>
+    <button id="download" hidden>Download binary</button>
+  </section>
+  <section id="output">
+    <div class="panel-title">Terminal <div><button id="shell" disabled>Linux shell</button> <button id="clear">Clear</button></div></div>
+    <div id="terminal"></div>
+    <div id="keys" role="group" aria-label="Shell keys" hidden>
+      <button data-key="esc">Esc</button>
+      <button id="ctrl" aria-pressed="false">Ctrl</button>
+      <button data-key="tab">Tab</button>
+      <button data-key="D" aria-label="Left">←</button>
+      <button data-key="A" aria-label="Up">↑</button>
+      <button data-key="B" aria-label="Down">↓</button>
+      <button data-key="C" aria-label="Right">→</button>
+      <button id="keyboard" aria-label="Toggle keyboard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M9 15h6"/></svg></button>
+    </div>
+  </section>
+</main>
+<nav id="panels" aria-label="Workspace">
+  <button data-view="files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7V5a1 1 0 0 1 1-1h6l2 3h10a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7h9"/></svg>Files</button>
+  <button data-view="work"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Editor</button>
+  <button data-view="inspect"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 8h6m-6 4h4"/></svg>Inspect</button>
+  <button data-view="output"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>Terminal</button>
+  <button id="split" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 12h18"/></svg>Split</button>
+</nav>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

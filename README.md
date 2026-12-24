@@ -6,6 +6,12 @@ A small browser project editor and CFabric playground, with a responsive split s
 
 [Open CF IDE](https://cfabricorg.github.io/cfide/) and press **Run** to compile the sample in your browser. The first build downloads about 9 MB of guest assets. Projects stay in this browser. Use **ZIP** to back them up.
 
+## On a phone
+
+Use the bottom bar to switch between **Files**, **Editor**, **Inspect** and **Terminal**. Tap **Split** to keep the editor beside the inspector or terminal. Drag the divider to resize them, or rotate the phone for a side-by-side view. Tap the target at the top to change compiler settings.
+
+In **Terminal → Linux shell**, tap **Ctrl** once and then a letter, for example **C** to interrupt a command. **Esc** leaves insert mode in vi. **Tab** completes a command and **↑** recalls the previous one. The keyboard button hides or shows the phone keyboard without closing the shell.
+
 ## Releases
 
 Push a numeric `MAJOR.MINOR.PATCH` tag, for example `git push origin 0.1.1` after creating it with `git tag 0.1.1`. Once both CI jobs pass, GitHub Actions deploys the tested static build to Pages and attaches it to the [release](https://github.com/cfabricorg/cfide/releases). Branches, pull requests, prefixed tags and prereleases do not deploy.

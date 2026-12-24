@@ -45,4 +45,57 @@ try {
   await page.locator('#terminal .xterm').click();await page.keyboard.type('uname -m');await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('riscv64'),{},{timeout:15000});await page.locator('#shell').click();assert.deepEqual(errors,[]);
   console.log('Static browser smoke: C/TS/Python → Wasm, native RV64 execution, real Unix shell');
+  const phone=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
+  phone.on('pageerror',e=>errors.push(e.message));
+  await phone.goto(page.url());
+  const tap=selector=>phone.locator(selector).tap();
+  const output=pattern=>phone.waitForFunction(source=>new RegExp(source).test(document.querySelector('#terminal').innerText),pattern.source);
+  await phone.locator('#editor .cm-content').waitFor();
+  await tap('#panels [data-view=files]');
+  await tap('#tree [aria-label="examples/sum.py"]');
+  assert.match(await phone.innerText('#editor'),/def run/);
+  await tap('#split');
+  assert.ok(await phone.isVisible('#work')&&await phone.isVisible('#output'));
+  await phone.setViewportSize({width:852,height:393});
+  await phone.waitForFunction(()=>document.querySelector('#output').offsetLeft>document.querySelector('#work').offsetLeft);
+  await phone.setViewportSize({width:393,height:852});
+  await phone.waitForFunction(()=>document.querySelector('#output').offsetTop>document.querySelector('#work').offsetTop);
+  await tap('#split');
+  await tap('#shell');
+  await output(/~ # /);
+  async function checkRows(){
+    const rows=await phone.locator('.xterm-rows > div').count();
+    await phone.keyboard.type('stty size');
+    await phone.keyboard.press('Enter');
+    await output(new RegExp('\\n'+rows+' \\d+\\s+~ #'));
+    return rows;
+  }
+  const full=await checkRows();
+  // Simulate Safari opening the keyboard without resizing the layout viewport.
+  await phone.evaluate(()=>{
+    Object.defineProperties(visualViewport,{height:{value:360},offsetTop:{value:40}});
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await phone.waitForFunction(n=>document.querySelectorAll('.xterm-rows > div').length<n,full);
+  assert.ok(await checkRows()<full);
+  assert.equal(await phone.evaluate(()=>document.documentElement.scrollHeight<=innerHeight&&
+    document.documentElement.scrollWidth<=innerWidth&&document.querySelector('#keys').getBoundingClientRect().bottom===400),true);
+  await tap('[data-key=A]');
+  await output(/~ # stty size\s*$/);
+  await tap('#ctrl');
+  await phone.keyboard.insertText('c');
+  await output(/~ #\s*$/);
+  assert.equal(await phone.getAttribute('#ctrl','aria-pressed'),'false');
+  await phone.keyboard.type('vi');
+  await phone.keyboard.press('Enter');
+  await output(/No file/);
+  await phone.keyboard.type('ix');
+  await output(/Modified/);
+  await tap('[data-key=esc]');
+  await output(/- No file/);
+  await phone.keyboard.type(':q!');
+  await phone.keyboard.press('Enter');
+  await output(/~ #\s*$/);
+  assert.deepEqual(errors,[]);
+  console.log('Touch workspace: rotation, keyboard viewport, Linux rows, history, Ctrl+C and vi Escape');
 } finally {await browser.close();await new Promise(ok=>server.close(ok));}
