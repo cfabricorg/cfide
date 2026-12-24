@@ -14,7 +14,19 @@ In **Terminal → Linux shell**, tap **Ctrl** once and then a letter, for exampl
 
 ## Examples and terminal I/O
 
-Choose **Files → Examples** to open a sample in any project. Edited files are preserved. The picker selects Wasm for runnable examples and Linux x64 Object for the standalone V sample. No V standard library is bundled. Try MiniPerl factorial, Python primes or the C echo program.
+**Files → Examples** has 42 programs covering all 39 frontends in the pinned compiler. The picker preserves edited files and selects the target for each sample. Most use Wasm. Try MiniPerl factorial, Python primes or C echo. The micro languages implement subsets of their namesakes. The picker lists them separately, including MicroForth alongside the separate Typed Forth frontend.
+
+| Example | Action | Result |
+| --- | --- | --- |
+| HolyC, Hosted Wren | Run | CFabric runs the source directly inside Linux. No binary is produced. |
+| MicroWren | Run | Wasm counter |
+| Native Wren | Build | Host object for inspection. The guest lacks the external linker for an executable. |
+| MicroPython | Build | Synthesizable Verilog for the scale function |
+| DYNAMO | Build | RV64 object for a compound interest model |
+| Assembly | Build | ARM64 object computing 6 × 7 |
+| V | Build | Standalone Linux x64 object. No V standard library is bundled. |
+
+Use the output selector under **RV64 guest** for direct execution, Wren VM or Native Wren objects, and **Other outputs → FPGA** for MicroPython Verilog. On the local bridge, direct execution requires `--allow-native-run`.
 
 CFabric compiles ordinary programs. C uses `main`, Python runs top-level statements such as `print(sum_to(100))`, and older function-only examples can still export `run`. A process return value is an exit status. Use `printf` to print the full value.
 

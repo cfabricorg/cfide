@@ -70,6 +70,20 @@ try {
   await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Name?'),{},{timeout:60000});
   await page.keyboard.type('Pancake');await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Hello Pancake'));
+  await page.waitForFunction(()=>!document.querySelector('#run').disabled);
+  assert.equal(await page.locator('#examples option').count(),43); // Placeholder + 42 programs
+  await page.selectOption('#examples','examples/list.vm.wren');
+  assert.equal(await page.inputValue('#format'),'Wren VM');
+  assert.ok(await page.isDisabled('#build'));
+  await page.click('#run');
+  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('1, 4, 9, 16'),{},{timeout:60000});
+  await page.waitForFunction(()=>!document.querySelector('#run').disabled);
+  assert.ok(await page.isHidden('#download'));
+  await page.selectOption('#examples','examples/scale.micro.py');
+  assert.ok(await page.isDisabled('#run'));
+  await page.click('#build');
+  await page.locator('#download').waitFor({timeout:60000});
+  assert.match(await pane('code'),/module scale /);
   console.log('Static browser smoke: C/TS/Python → Wasm, native RV64 execution, real Unix shell');
   encoded=true; // Exercise the HTTP-decoded guest image as served by Vite.
   const phone=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true});

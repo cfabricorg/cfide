@@ -12,6 +12,8 @@ import './style.css';
 import {showPanel,shellKeys} from './mobile.js';
 import {MAX_BYTES, MAX_FILES, validPath, validate, unpack, pack, isText, defaultFiles, database, restore, save, encoder, decoder} from './project.js';
 import {hex,isWasm} from './binary.js';
+import {resolveBuild} from './targets.js';
+import {example} from './examples.js';
 import {compilerControls} from './controls.js';
 import {workerCall} from './worker-client.js';
 const $=id=>document.getElementById(id);
@@ -111,11 +113,15 @@ function add(entries){
 const samples=defaultFiles();
 for(const [path,text] of Object.entries(import.meta.glob('../examples/*',{query:'?raw',import:'default',eager:true})))
   samples.set(path.slice(3),encoder.encode(text));
-const languages={c:'C',py:'Python',ts:'TypeScript',pl:'MiniPerl',fab:'Fab',go:'Go',js:'JavaScript',
-  lisp:'Lisp',lua:'Lua',rs:'Rust',swift:'Swift',tforth:'Typed Forth',v:'V (x64 object)',vala:'Vala',zig:'Zig'};
-for(const path of samples.keys()){
-  const name=path.split('/').at(-1);
-  $('examples').add(new Option(languages[name.split('.').at(-1)]+' · '+name,path));
+const choices=[...samples.keys()].map(example).sort((a,b)=>a.label.localeCompare(b.label));
+for(const [micro,title] of [[false,'Languages'],[true,'Micro languages']]){
+  const group=document.createElement('optgroup');
+  group.label=title;
+  for(const item of choices.filter(x=>x.micro===micro)){
+    const hint=item.target.direct?' · Run':item.target.runnable?'':' · Build';
+    group.append(new Option(item.label+' · '+item.name+hint,item.path));
+  }
+  $('examples').append(group);
 }
 $('examples').onchange=()=>{
   const path=$('examples').value;
@@ -128,10 +134,12 @@ $('examples').onchange=()=>{
     for(let i=2;files.has(name)&&decoder.decode(files.get(name))!==decoder.decode(data);i++)
       name=path.replace(/(\.[^.]+)$/, '-'+i+'$1');
     add([[name,data]]);
-    const v=path.endsWith('.v');
+    const fallback=path.endsWith('echo.c')&&!WebAssembly.Suspending&&vmAvailable&&!backend;
+    const {os,arch,format}=fallback?resolveBuild({target:'native'}):example(path).target;
     const choose=(id,value)=>{$(id).value=value;$(id).onchange();};
-    choose('target',v?'linux':path.endsWith('echo.c')&&!WebAssembly.Suspending&&vmAvailable&&!backend?'native':'wasm');
-    if(v){choose('arch','x64');choose('format','Object');}
+    choose('target',os);
+    choose('arch',arch);
+    choose('format',format);
   }catch(error){fileError(error);}
 };
 function fileError(error){
@@ -256,7 +264,10 @@ function fromBase64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0));}
 function controls() {
   const t=selection(),data=files.get(active),wasmFile=isWasm(data);
   const canRun=wasmFile||t.runnable&&(t.os==='wasm'||(backend?backend.allowNativeRun:vmAvailable));
-  $('configure').firstElementChild.textContent=t.os==='wasm'?t.arch:t.os==='native'?(vmAvailable&&!backend?'RV64 guest':'Native'):t.os+' · '+t.arch;
+  let label=t.os+' · '+t.arch;
+  if(t.os==='wasm')label=t.arch;
+  if(t.os==='native')label=t.format!=='Executable'?t.format:vmAvailable&&!backend?'RV64 guest':'Native';
+  $('configure').firstElementChild.textContent=label;
   const direct=t.direct&&!wasmFile;
   $('build').disabled=!!job||!data||direct;
   $('build').title=direct?'Direct mode runs without emitting a binary':'';
