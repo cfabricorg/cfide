@@ -19,3 +19,10 @@ https://busybox.net/downloads/busybox-1.21.1.tar.bz2
 https://sourceware.org/git/?p=glibc.git
 https://github.com/bminor/glibc/tree/e0910f1d3278f05439fb434ee528fc9be1b6bd5e
 See GPL-2 for Linux and BusyBox and LGPL-2.1 for glibc.
+
+radare2 (static RV64 build, see vm/build-r2.sh and toolchain/radare2-licenses.tar.gz)
+https://github.com/radareorg/radare2/tree/3dd9d36273c0473a70315889d9f33ba0d13859b8
+The matching subprojects/*.wrap files identify dependencies and patches.
+https://github.com/capstone-engine/capstone/tree/5bb929e36bf2edbaac59207f1e8a0eca8724bd35
+https://github.com/radareorg/sdb/tree/2.6.6
+https://github.com/trufae/otezip/tree/0.6.4

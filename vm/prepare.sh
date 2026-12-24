@@ -20,25 +20,33 @@ printf '808ecc1b32efdd76103172129b77b46002a616dff2270664207c291e4fde9e14  %s\n' 
 tar -xzf "$TMP/disk.tar.gz" -C "$TMP" diskimage-linux-riscv-2018-09-23/root-riscv64.bin diskimage-linux-riscv-2018-09-23/bbl64.bin diskimage-linux-riscv-2018-09-23/kernel-riscv64.bin diskimage-linux-riscv-2018-09-23/patches
 IMG="$TMP/diskimage-linux-riscv-2018-09-23"; cp "$IMG/root-riscv64.bin" "$TMP/root.img"
 "$E2FSCK" -fy "$TMP/root.img" || [ "$?" = 1 ]
-size=48
-if [ -n "${R2_RV64:-}" ]; then
-    test -x "$R2_RV64"
-    cp "$R2_RV64" "$TMP/r2"
-    size=$((size + 1 + $(wc -c < "$TMP/r2") / 1048576))
+if [ -z "${R2_RV64:-}" ]; then
+    if [ -z "${R2_SRC:-}" ]; then
+        R2_SRC="$TMP/radare2"
+        git init -q "$R2_SRC"
+        git -C "$R2_SRC" fetch --depth 1 https://github.com/radareorg/radare2.git 3dd9d36273c0473a70315889d9f33ba0d13859b8
+        git -C "$R2_SRC" checkout -q FETCH_HEAD
+    fi
+    R2_SRC="$R2_SRC" CROSS_CC="$CROSS_CC" sh "$ROOT/vm/build-r2.sh"
+    R2_RV64="$R2_SRC/binr/blob/r2blob"
 fi
+test -x "$R2_RV64"
+cp "$R2_RV64" "$TMP/r2"
+size=$((49 + $(wc -c < "$TMP/r2") / 1048576))
 truncate -s "${size}M" "$TMP/root.img"
 "$RESIZE2FS" "$TMP/root.img"
-"$DEBUGFS" -w -R "write $TMP/cfabric /usr/bin/cfabric" "$TMP/root.img"
-"$DEBUGFS" -w -R "write $TMP/cfide-guest /usr/bin/cfide-guest" "$TMP/root.img"
-"$DEBUGFS" -R "dump /usr/bin/cfabric $TMP/verify-cf" "$TMP/root.img"
-"$DEBUGFS" -R "dump /usr/bin/cfide-guest $TMP/verify-helper" "$TMP/root.img"
-cmp "$TMP/cfabric" "$TMP/verify-cf"; cmp "$TMP/cfide-guest" "$TMP/verify-helper"
-if [ -f "$TMP/r2" ]; then
-    "$DEBUGFS" -w -R "write $TMP/r2 /usr/bin/r2" "$TMP/root.img"
-    "$DEBUGFS" -R "dump /usr/bin/r2 $TMP/verify-r2" "$TMP/root.img"
-    cmp "$TMP/r2" "$TMP/verify-r2"
-fi
+for bin in cfabric cfide-guest r2; do
+    "$DEBUGFS" -w -R "write $TMP/$bin /usr/bin/$bin" "$TMP/root.img"
+    "$DEBUGFS" -R "dump /usr/bin/$bin $TMP/verify-$bin" "$TMP/root.img"
+    cmp "$TMP/$bin" "$TMP/verify-$bin"
+done
 OUT="$TMP/toolchain"; mkdir "$OUT"; cp "$IMG/bbl64.bin" "$IMG/kernel-riscv64.bin" "$OUT/"
+if [ -n "${R2_SRC:-}" ]; then
+    tar -czf "$OUT/radare2-licenses.tar.gz" -C "$R2_SRC" COPYING.md doc/licenses.md doc/licenses \
+        subprojects/capstone-v5/LICENSE.TXT subprojects/capstone-v5/LICENSE_LLVM.TXT \
+        subprojects/sdb/COPYING subprojects/otezip/README.md \
+        subprojects/otezip/src/lib/lzfse/LICENSE subprojects/otezip/src/lib/brotli/LICENSE
+fi
 gzip -n -9 -c "$TMP/root.img" > "$OUT/root.img.gz"
 sh "$ROOT/vm/build-emulator.sh" "$TINYEMU_SRC" "$OUT"
 cp "$CFABRIC_SRC/LICENSE" "$OUT/CFabric-LICENSE.txt"
