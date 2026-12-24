@@ -2,14 +2,16 @@ import {validate, encoder, MAX_BYTES} from './project.js';
 import {resolveBuild,checkArtifact} from './targets.js';
 const HEADER=512, EXCHANGE=20*1024*1024;
 const decoder=new TextDecoder();
-function request(files,path,preset,run){
+function request(files,path,preset,run,artifact){
   validate(files);
-  const bytes=new Uint8Array(EXCHANGE), view=new DataView(bytes.buffer);
-  bytes.set(encoder.encode('CFQ2'));
-  view.setUint32(4,preset.mask,true);
-  view.setUint32(8,+(run&&preset.os==='native'),true);
+  const size=artifact?.length||0;
+  if(size>MAX_BYTES)throw Error('Guest artifact exceeds 16 MiB');
+  const bytes=new Uint8Array(EXCHANGE+Math.ceil(size/512)*512), view=new DataView(bytes.buffer);
+  bytes.set(encoder.encode(preset?'CFQ2':'CFS1'));
+  view.setUint32(4,preset?preset.mask:size,true);
+  view.setUint32(8,+(run&&preset?.os==='native'),true);
   view.setUint32(12,files.size,true);
-  bytes.set(encoder.encode(preset.id),20);
+  if(preset)bytes.set(encoder.encode(preset.id),20);
   let offset=HEADER;
   function putName(path,at) {
     const name=encoder.encode(path);
@@ -17,12 +19,13 @@ function request(files,path,preset,run){
     view.setUint32(at,name.length,true);
     bytes.set(name,offset);offset+=name.length;
   }
-  putName(path,16);
+  if(preset)putName(path,16);
   for(const [p,data] of files){
     view.setUint32(offset+4,data.length,true);
     offset+=8;putName(p,offset-8);
     bytes.set(data,offset);offset+=data.length;
   }
+  if(size)bytes.set(artifact,offset);
   return bytes;
 }
 async function fetchAsset(url,compressed=false){const response=await fetch(url);if(!response.ok)throw Error('Guest asset unavailable: '+url);if(!compressed)return new Uint8Array(await response.arrayBuffer());return new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());}
@@ -64,14 +67,9 @@ self.onmessage=async({data})=>{
       locateFile:name=>new URL(name,base).href
     });
     const alloc=data=>{const p=instance._malloc(data.length);if(!p)throw Error('Guest memory allocation failed');instance.HEAPU8.set(data,p);return p;};
-    const disk=shell?new Uint8Array(EXCHANGE):request(files,path,preset,run);
-    if(shell&&data.artifact){
-      disk.set(encoder.encode('CFA1'));
-      new DataView(disk.buffer).setUint32(4,data.artifact.length,true);
-      disk.set(data.artifact,HEADER);
-    }
+    const disk=request(files,path,preset,run,data.artifact);
     const b=alloc(bios),k=alloc(kernel),r=alloc(root),x=alloc(disk);
-    if(instance._cfvm_start(b,bios.length,k,kernel.length,r,root.length,x,EXCHANGE))throw Error('Guest boot failed');instance._free(b);instance._free(k);
+    if(instance._cfvm_start(b,bios.length,k,kernel.length,r,root.length,x,disk.length))throw Error('Guest boot failed');instance._free(b);instance._free(k);
     function step(){try{
       instance._cfvm_step();
       if(output){
@@ -81,13 +79,18 @@ self.onmessage=async({data})=>{
           prompt+=output;
           if(prompt.includes('~ # ')){
             started=true;
-            if(!shell||data.artifact){input('cfide-guest\n');t0=performance.now();}
-            if(shell){
-              input(pending);pending=null;
-              self.postMessage({ready:true});
-            }
+            input(shell?'cfide-guest && cd /project\n':'cfide-guest\n');
+            t0=performance.now();
           }
-          prompt=prompt.slice(-3);
+          prompt=started?'':prompt.slice(-3);
+        }else if(shell&&pending!==null){
+          prompt+=output;
+          if(prompt.includes('Project import failed')||prompt.includes('~ # '))throw Error('Could not open project in shell');
+          if(prompt.includes('/project # ')){
+            input(pending);pending=null;
+            self.postMessage({ready:true});
+          }
+          prompt=prompt.slice(-24);
         }
         output='';
       }

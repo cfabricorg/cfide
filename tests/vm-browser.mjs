@@ -61,16 +61,22 @@ try {
   await phone.setViewportSize({width:393,height:852});
   await phone.waitForFunction(()=>document.querySelector('#output').offsetTop>document.querySelector('#work').offsetTop);
   await tap('#split');
+  await tap('#panels [data-view=work]');
+  await phone.locator('#editor .cm-content').focus();
+  await phone.keyboard.press('Control+Home');
+  await phone.keyboard.type('# fresh edit');
+  await phone.keyboard.press('Enter');
+  await tap('#panels [data-view=output]');
   await tap('#shell');
   // The keyboard opens immediately, while the guest is still loading.
-  await phone.keyboard.type('echo early');
+  await phone.keyboard.type('head -1 examples/sum.py');
   await phone.keyboard.press('Enter');
-  await output(/\nearly\s+~ # /);
+  await output(/\n# fresh edit\s+\/project # /);
   async function checkRows(){
     const rows=await phone.locator('.xterm-rows > div').count();
     await phone.keyboard.type('stty size');
     await phone.keyboard.press('Enter');
-    await output(new RegExp('\\n'+rows+' \\d+\\s+~ #'));
+    await output(new RegExp('\\n'+rows+' \\d+\\s+\/project #'));
     return rows;
   }
   const full=await checkRows();
@@ -84,10 +90,10 @@ try {
   assert.equal(await phone.evaluate(()=>document.documentElement.scrollHeight<=innerHeight&&
     document.documentElement.scrollWidth<=innerWidth&&document.querySelector('#keys').getBoundingClientRect().bottom===400),true);
   await tap('[data-key=A]');
-  await output(/~ # stty size\s*$/);
+  await output(/\/project # stty size\s*$/);
   await tap('#ctrl');
   await phone.keyboard.insertText('c');
-  await output(/~ #\s*$/);
+  await output(/\/project #\s*$/);
   assert.equal(await phone.getAttribute('#ctrl','aria-pressed'),'false');
   await phone.keyboard.type('vi');
   await phone.keyboard.press('Enter');
@@ -98,7 +104,17 @@ try {
   await output(/- No file/);
   await phone.keyboard.type(':q!');
   await phone.keyboard.press('Enter');
-  await output(/~ #\s*$/);
+  await output(/\/project #\s*$/);
+  await tap('#keyboard');
+  await tap('#panels [data-view=work]');
+  assert.ok(await phone.isEnabled('#build')&&await phone.isEnabled('#run'));
+  phone.once('dialog',d=>d.dismiss());
+  await tap('#build');
+  assert.equal(await phone.innerText('#shell'),'Close shell');
+  phone.once('dialog',d=>d.accept());
+  await tap('#run');
+  await output(/run\(\) → 5050/);
+  assert.equal(await phone.innerText('#shell'),'Linux shell');
   assert.deepEqual(errors,[]);
   console.log('Touch workspace: rotation, keyboard viewport, Linux rows, history, Ctrl+C and vi Escape');
 } finally {await browser.close();await new Promise(ok=>server.close(ok));}

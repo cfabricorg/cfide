@@ -20,7 +20,7 @@ printf '808ecc1b32efdd76103172129b77b46002a616dff2270664207c291e4fde9e14  %s\n' 
 tar -xzf "$TMP/disk.tar.gz" -C "$TMP" diskimage-linux-riscv-2018-09-23/root-riscv64.bin diskimage-linux-riscv-2018-09-23/bbl64.bin diskimage-linux-riscv-2018-09-23/kernel-riscv64.bin diskimage-linux-riscv-2018-09-23/patches
 IMG="$TMP/diskimage-linux-riscv-2018-09-23"; cp "$IMG/root-riscv64.bin" "$TMP/root.img"
 "$E2FSCK" -fy "$TMP/root.img" || [ "$?" = 1 ]
-size=40
+size=48
 if [ -n "${R2_RV64:-}" ]; then
     test -x "$R2_RV64"
     cp "$R2_RV64" "$TMP/r2"

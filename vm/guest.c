@@ -17,7 +17,7 @@
 static int disk;
 static uint32_t offset=HDR;
 static int read_exact(void *p,size_t n) {
-    if(n>20u*1024*1024-offset || pread(disk,p,n,offset)!=(ssize_t)n)return -1;
+    if(n>(20u*1024*1024+LIMIT)-offset || pread(disk,p,n,offset)!=(ssize_t)n)return -1;
     offset+=(uint32_t)n;return 0;
 }
 static int safe_path(char *p) {
@@ -47,13 +47,29 @@ static int copy_file(const char *path,uint32_t size){
     }
     return close(fd);
 }
+static int read_project(unsigned count){
+    if(count>FILES)return -1;
+    unsigned remaining=LIMIT;
+    for(unsigned i=0;i<count;i++){
+        uint32_t lens[2];char name[241];if(read_exact(lens,sizeof lens)||!lens[0]||lens[0]>240||lens[1]>remaining||read_exact(name,lens[0]))return -1;
+        remaining-=lens[1];
+        name[lens[0]]=0;if(strlen(name)!=lens[0]||!safe_path(name)||parents(name))return -1;
+        if(copy_file(name,lens[1]))return -1;
+    }
+    return 0;
+}
 int main(void){
     disk=open("/dev/vdb",O_RDWR|O_SYNC);if(disk<0){perror("exchange disk");return 1;}
     if(pread(disk,header,HDR,0)!=HDR)return 1;
-    if(!memcmp(header,"CFA1",4)){
+    if(!memcmp(header,"CFS1",4)){
         uint32_t size=get32(4);
-        if(!size||size>LIMIT||copy_file("/tmp/program",size))return 1;
-        puts("Last build: /tmp/program");
+        if(size>LIMIT||mkdir("/project",0700)||chdir("/project")||read_project(get32(12))||
+           (size&&copy_file("/tmp/program",size))){
+            puts("Project import failed");
+            return 1;
+        }
+        puts("Editor snapshot: /project");
+        if(size)puts("Last build: /tmp/program");
         return 0;
     }
     if(memcmp(header,"CFQ2",4)){finish(1,0,0,0,0);return 1;}
@@ -66,13 +82,7 @@ int main(void){
     char path[241],dir[]="/tmp/cfide-XXXXXX";if(read_exact(path,path_len)||!mkdtemp(dir)||chdir(dir)){finish(1,0,0,0,0);return 1;}path[path_len]=0;
     if(strlen(path)!=path_len||!safe_path(path)){finish(1,0,0,0,0);return 1;}
     uint8_t buf[4096];
-    unsigned remaining=LIMIT;
-    for(unsigned i=0;i<count;i++){
-        uint32_t lens[2];char name[241];if(read_exact(lens,sizeof lens)||!lens[0]||lens[0]>240||lens[1]>remaining||read_exact(name,lens[0]))goto invalid;
-        remaining-=lens[1];
-        name[lens[0]]=0;if(strlen(name)!=lens[0]||!safe_path(name)||parents(name))goto invalid;
-        if(copy_file(name,lens[1]))goto invalid;
-    }
+    if(read_project(count))goto invalid;
     char source[245];snprintf(source,sizeof source,"./%s",path);
     char *args[10+sizeof flags/sizeof *flags];
     size_t narg=0;

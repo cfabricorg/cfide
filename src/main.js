@@ -268,7 +268,7 @@ $('shell').onclick=()=>{
     if(data.log!==undefined)term.write(data.log);
     if(data.error){log(data.error);closeShell();}
   };
-  worker.postMessage({action:'shell',base:vmBase,artifact:result?.bytes});
+  worker.postMessage({action:'shell',base:vmBase,files:snapshot(),artifact:result?.bytes});
 };
 function queryR2(cmd) {
   if(!result)return log('Build an object or executable first.');
