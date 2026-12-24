@@ -62,7 +62,10 @@ try {
   await phone.waitForFunction(()=>document.querySelector('#output').offsetTop>document.querySelector('#work').offsetTop);
   await tap('#split');
   await tap('#shell');
-  await output(/~ # /);
+  // The keyboard opens immediately, while the guest is still loading.
+  await phone.keyboard.type('echo early');
+  await phone.keyboard.press('Enter');
+  await output(/\nearly\s+~ # /);
   async function checkRows(){
     const rows=await phone.locator('.xterm-rows > div').count();
     await phone.keyboard.type('stty size');

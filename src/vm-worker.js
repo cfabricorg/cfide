@@ -26,21 +26,43 @@ function request(files,path,preset,run){
   return bytes;
 }
 async function fetchAsset(url,compressed=false){const response=await fetch(url);if(!response.ok)throw Error('Guest asset unavailable: '+url);if(!compressed)return new Uint8Array(await response.arrayBuffer());return new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());}
-let instance, shell=false;
+let instance, shell=false, pending='';
+function input(text){
+  const bytes=encoder.encode(text);
+  if(!bytes.length)return;
+  // Match the TinyEMU console ring, including any queued boot command.
+  const p=bytes.length<=65536&&instance._malloc(bytes.length);
+  if(p){
+    instance.HEAPU8.set(bytes,p);
+    const full=instance._cfvm_input(p,bytes.length);
+    instance._free(p);
+    if(!full)return;
+  }
+  self.postMessage({log:'\r\nGuest input buffer full.\r\n'});
+}
 self.onmessage=async({data})=>{
   if(data.resize){
     if(instance&&shell)instance._cfvm_resize?.(data.resize.cols,data.resize.rows);
     return;
   }
-  if(data.input!==undefined){if(instance&&shell){const input=encoder.encode(data.input);const p=instance._malloc(input.length);try{instance.HEAPU8.set(input,p);if(instance._cfvm_input(p,input.length))self.postMessage({log:'\r\nGuest input buffer full.\r\n'});}finally{instance._free(p);}}return;}
+  if(data.input!==undefined){
+    if(!shell)return;
+    if(pending===null)input(data.input);
+    else if(pending.length+data.input.length<=65536)pending+=data.input;
+    else self.postMessage({log:'\r\nGuest input buffer full.\r\n'});
+    return;
+  }
   if(instance)return;
   try{
     const {base,path,run,files}=data;shell=data.action==='shell';
     const preset=shell?null:resolveBuild(data);
     const url=new URL('tinyemu.js',base).href;
     const [{default:factory},bios,kernel,root]=await Promise.all([import(/* @vite-ignore */url),fetchAsset(new URL('bbl64.bin',base).href),fetchAsset(new URL('kernel-riscv64.bin',base).href),fetchAsset(new URL('root.img.gz',base).href,true)]);
-    let consoleText='',ready=false,started=false,t0;
-    instance=await factory({onConsole(bytes){const text=decoder.decode(bytes,{stream:true});consoleText=(consoleText+text).slice(-4096);self.postMessage({log:text});if(!ready&&consoleText.includes('~ # '))ready=true;},locateFile:name=>new URL(name,base).href});
+    let output='',prompt='',started=false,t0;
+    instance=await factory({
+      onConsole(bytes){output+=decoder.decode(bytes,{stream:true});},
+      locateFile:name=>new URL(name,base).href
+    });
     const alloc=data=>{const p=instance._malloc(data.length);if(!p)throw Error('Guest memory allocation failed');instance.HEAPU8.set(data,p);return p;};
     const disk=shell?new Uint8Array(EXCHANGE):request(files,path,preset,run);
     if(shell&&data.artifact){
@@ -50,11 +72,25 @@ self.onmessage=async({data})=>{
     }
     const b=alloc(bios),k=alloc(kernel),r=alloc(root),x=alloc(disk);
     if(instance._cfvm_start(b,bios.length,k,kernel.length,r,root.length,x,EXCHANGE))throw Error('Guest boot failed');instance._free(b);instance._free(k);
-    function step(){try{instance._cfvm_step();if(ready&&!started){started=true;if(!shell||data.artifact){
-        const cmd=encoder.encode('cfide-guest\n'),p=alloc(cmd);
-        instance._cfvm_input(p,cmd.length);instance._free(p);t0=performance.now();
+    function step(){try{
+      instance._cfvm_step();
+      if(output){
+        // Post one batch per emulator step. A prompt can straddle two batches.
+        self.postMessage({log:output});
+        if(!started){
+          prompt+=output;
+          if(prompt.includes('~ # ')){
+            started=true;
+            if(!shell||data.artifact){input('cfide-guest\n');t0=performance.now();}
+            if(shell){
+              input(pending);pending=null;
+              self.postMessage({ready:true});
+            }
+          }
+          prompt=prompt.slice(-3);
+        }
+        output='';
       }
-      if(shell)self.postMessage({ready:true});}
       if(!shell&&started){const header=instance.HEAPU8.subarray(x,x+HEADER);if(header[0]===67&&header[1]===70&&header[2]===82&&header[3]===49){const view=new DataView(header.buffer,header.byteOffset,HEADER),status=view.getUint32(4,true),size=view.getUint32(8,true);if(status||!size||size>MAX_BYTES)throw Error('Guest build failed (status '+status+', compiler exit '+view.getUint32(32,true)+')');const bytes=instance.HEAPU8.slice(x+HEADER,x+HEADER+size);checkArtifact(preset,bytes);self.postMessage({bytes,name:preset.os==='native'?'program.rv64':preset.name,mode:'Emulated RV64 compiler → '+preset.arch+' · '+preset.os,guestWallMs:performance.now()-t0,guestBuildMs:Number(view.getBigUint64(16,true))/1e6,guestRunMs:run&&preset.os==='native'?Number(view.getBigUint64(24,true))/1e6:undefined,exit:view.getUint32(32,true)},[bytes.buffer]);return;}}
       setTimeout(step,0);
     }catch(e){self.postMessage({error:e.message});}}
