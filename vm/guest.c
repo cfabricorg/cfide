@@ -111,7 +111,7 @@ int main(void){
     header[HDR-1]=0;
     for(size_t i=0;i<sizeof presets/sizeof *presets;i++)
         if(!strcmp(presets[i].id,(char *)header+20)){target=&presets[i];break;}
-    if(!target||(mask&~target->mask)||(run_native&&!target->native)||!count||count>FILES||!path_len||path_len>240){finish(1,0,0,0,0);return 1;}
+    if(!target||(mask&~target->mask)||(run_native&&!target->native)||(!run_native&&!target->out)||!count||count>FILES||!path_len||path_len>240){finish(1,0,0,0,0);return 1;}
     char path[241],dir[]="/tmp/cfide-XXXXXX";if(read_exact(path,path_len)||!mkdtemp(dir)||chdir(dir)){finish(1,0,0,0,0);return 1;}path[path_len]=0;
     if(strlen(path)!=path_len||!safe_path(path)){finish(1,0,0,0,0);return 1;}
     uint8_t buf[4096];
@@ -124,9 +124,10 @@ int main(void){
     for(size_t i=0;i<sizeof flags/sizeof *flags;i++)
         if(mask&(1u<<i))args[narg++]=flags[i];
     args[narg++]="-I";args[narg++]=".";
-    args[narg++]="-o";args[narg++]=target->out;
+    if(target->out){args[narg++]="-o";args[narg++]=target->out;}
     args[narg++]=source;args[narg]=NULL;
     uint64_t start=now();int rc=run(args);uint64_t compile=now()-start,runtime=0;
+    if(!target->out){finish(0,0,0,compile,rc);return 0;}
     if(rc){finish(2,0,compile,0,rc);return 1;}
     int fd=open(target->out,O_RDONLY);struct stat st;
     if(fd<0||fstat(fd,&st)||st.st_size<=0||st.st_size>LIMIT){if(fd>=0)close(fd);goto invalid;}

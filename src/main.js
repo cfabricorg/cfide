@@ -255,16 +255,18 @@ function toBase64(bytes){let text='';for(let i=0;i<bytes.length;i+=32768)text+=S
 function fromBase64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0));}
 function controls() {
   const t=selection(),data=files.get(active),wasmFile=isWasm(data);
-  const canRun=wasmFile||t.os==='wasm'||(t.os==='native'&&(backend?backend.allowNativeRun:vmAvailable));
+  const canRun=wasmFile||t.runnable&&(t.os==='wasm'||(backend?backend.allowNativeRun:vmAvailable));
   $('configure').firstElementChild.textContent=t.os==='wasm'?t.arch:t.os==='native'?(vmAvailable&&!backend?'RV64 guest':'Native'):t.os+' · '+t.arch;
-  $('build').disabled=!!job||!data;
-  $('run').disabled=$('build').disabled||!canRun;
-  $('run').title=canRun?'':t.os==='native'?'Native execution requires --allow-native-run':'Cross targets are build-only';
+  const direct=t.direct&&!wasmFile;
+  $('build').disabled=!!job||!data||direct;
+  $('build').title=direct?'Direct mode runs without emitting a binary':'';
+  $('run').disabled=!!job||!data||!canRun;
+  $('run').title=canRun?'':t.os==='native'&&t.runnable?'Native execution requires --allow-native-run':'Cross targets are build-only';
   $('stop').disabled=!job;
   $('shell').disabled=!!job||!vmAvailable;
   const source='./'+(active||'source');
   $('invocation').textContent=wasmFile?'Imported WebAssembly':[
-    'cfabric',...t.args,'-I . -o',t.name,/\s/.test(source)?JSON.stringify(source):source
+    'cfabric',...t.args,'-I .',...(direct?[]:['-o',t.name]),/\s/.test(source)?JSON.stringify(source):source
   ].join(' ');
 }
 function invalidate() {
@@ -292,6 +294,7 @@ async function build(run=false) {
     if(isWasm(data))r={bytes:data,name:path,mode:'Wasm · imported'};
     else {
       validate(files);
+      if(!run&&preset.direct)throw Error($('build').title);
       if(run&&$('run').title)throw Error($('run').title);
       if(preset.arch==='n64'&&!files.has('ipl3.z64'))throw Error('N64 requires ipl3.z64 in the project root');
       log($('invocation').textContent);
@@ -312,9 +315,11 @@ async function build(run=false) {
         const info=await response.json();
         if(info.output)log(info.output);
         if(!response.ok)throw Error(info.error||'Build failed');
+        if(preset.direct)return;
         const {binary,...meta}=info;
         r={...meta,bytes:fromBase64(binary)};
       }
+      if(preset.direct)return;
       if(preset.text)r.text=r.disassembly=decoder.decode(r.bytes);
     }
     if(isWasm(r.bytes)){

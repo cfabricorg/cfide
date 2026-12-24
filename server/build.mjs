@@ -29,17 +29,23 @@ function decodeProject(entries){
 }
 export async function buildProject(request,{cf='cfabric',r2='r2',allowNativeRun=false,signal}={}) {
   const {path,run}=request;
-  const {os,arch,format,name:filename,args,text}=resolveBuild(request);
+  const {os,arch,format,name:filename,args,text,direct}=resolveBuild(request);
   const files=decodeProject(request.files);
   if(!files.has(path)||! /\.(c|h|fab|ts|py|v|vala|rs|zig|s|tforth|forth|lisp|swift|hc|holyc|pl|pm|go|js|lua|java|cpp|cc|cxx|php|bas|jl|r|f90|f|pas|cs|nim|m|chpl|odin|d|adb|ads|mojo|wren|fs|fth|4th|dyn|dynamo|i)$/i.test(path))throw Error('Select a supported source file');
   if(arch==='n64'&&!files.has('ipl3.z64'))throw Error('N64 requires ipl3.z64 in the project root');
+  if(direct&&!run)throw Error('Direct mode requires Run');
   if(run&&os==='native'&&!allowNativeRun)throw Error('Native execution disabled; restart with --allow-native-run for trusted code');
   const dir=await mkdtemp(join(tmpdir(),'cfide-'));
   try {
     const workspace=join(dir,'project');await mkdir(workspace);
     for(const [name,data] of files){const dest=join(workspace,name);await mkdir(dirname(dest),{recursive:true});await writeFile(dest,data);}
-    const name=os==='native'&&process.platform==='win32'?'program.exe':filename;
-    const out=join(dir,name),source=join(workspace,path);
+    const source=join(workspace,path);
+    if(direct){
+      const execution=await processRun(cf,[...args,'-I',workspace,source],{cwd:workspace,signal});
+      return {output:execution.output+'\nProcess exit: '+(execution.code??execution.signal)};
+    }
+    const name=os==='native'&&format==='Executable'&&process.platform==='win32'?'program.exe':filename;
+    const out=join(dir,name);
     const compilation=await processRun(cf,[...args,'-I',workspace,'-o',out,source],{cwd:workspace,signal});
     if(compilation.code!==0)throw Object.assign(Error('Compilation failed'),{output:compilation.output});
     const {size}=await stat(out);

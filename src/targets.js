@@ -8,11 +8,17 @@ export const platforms = {
 export const targets = new Map();
 function add(os,arch,format,name,args,text=false) {
   const id = [os,arch,format].join('/');
-  targets.set(id,{id,os,arch,format,name,args,text});
+  const runnable=os==='wasm'||(os==='native'&&!args.includes('-c'));
+  targets.set(id,{id,os,arch,format,name,args,text,runnable,direct:name===null});
 }
 add('wasm','wasm32','Module','program.wasm',['--target=wasm']);
 add('wasm','wasm32','WASI','program.wasm',['--target=wasm32-wasi']);
 add('native','Host','Executable','program',['--exe']);
+
+// Direct modes execute inside CFabric and produce no file.
+add('native','Host','Direct run',null,[]);
+add('native','Host','Wren VM',null,['--lang=wrenvm']);
+add('native','Host','Native Wren object','program.o',['--lang=wren-native','-c']);
 
 const cpu64 = ['x64','arm64','rv64'];
 const x86 = ['i386','i686'];
@@ -58,11 +64,13 @@ for (const [arch,formats] of Object.entries({
 add('emit','JVM','Class','CFProgram.class',['--jvm']);
 add('emit','LLVM','LLVM IR','program.ll',['--llvm'],true);
 add('emit','FPGA','Verilog','program.v',['--verilog'],true);
+add('emit','FPGA','MicroPython Verilog','program.v',['--lang=micropython','--verilog'],true);
 for (const [gpu,ext] of [['cuda','ptx'],['hip','hip'],['metal','metal']])
   add('emit',gpu,'GPU source','program.'+ext,['--gpu='+gpu],true);
 
 export const switches = ['--wasm-names','-g','--density','--zbb','--gc-functions','--overflow-checks','--stats','--size-report','-fPIC','--syscalls','--grow-buffers','--disasm'];
 export function allowed(t) {
+  if(t.direct||t.args.some(a=>a.startsWith('--lang=')))return [];
   const flags = ['--stats','--grow-buffers'];
   if (t.os==='wasm'||cpu64.includes(t.arch)||t.os==='native') flags.push('--overflow-checks');
   if (t.os==='wasm') flags.push('--wasm-names');
@@ -83,7 +91,7 @@ export function resolveBuild({target,flags,run}) {
   if (target==='native'||target==='wasm') target=target==='native'?'native/Host/Executable':'wasm/wasm32/Module';
   const t=targets.get(target);
   if (!t) throw Error('Unsupported target');
-  if (run && !['native','wasm'].includes(t.os)) throw Error('Cross-compiled outputs cannot run directly');
+  if (run && !t.runnable) throw Error('Cross-compiled outputs cannot run directly');
   if (flags===undefined) flags=t.os==='wasm'?['--wasm-names']:[];
   const options=allowed(t);
   if (!Array.isArray(flags)||flags.length>options.length||flags.some(f=>!options.includes(f))) throw Error('Invalid compiler option');

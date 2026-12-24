@@ -109,12 +109,13 @@ self.onmessage=async({data})=>{
         const view=new DataView(instance.HEAPU8.buffer,x,HEADER);
         if(view.getUint32(0)===0x43465231){ // CFR1
           const status=view.getUint32(4,true),size=view.getUint32(8,true),exit=view.getUint32(32,true);
+          if(!status&&preset.direct){self.postMessage({exit});return;}
           if(status||!size||size>MAX_BYTES)throw Error('Guest build failed (status '+status+', compiler exit '+exit+')');
           const end=x+HEADER+size,bytes=instance.HEAPU8.slice(x+HEADER,end);
           checkArtifact(preset,bytes);
           const length=view.getUint32(36,true);
           const analysis=length&&length<=1048576?parseR2(decoder.decode(instance.HEAPU8.subarray(end,end+length))):{};
-          self.postMessage({...analysis,bytes,name:preset.os==='native'?'program.rv64':preset.name,
+          self.postMessage({...analysis,bytes,name:preset.os==='native'&&preset.runnable?'program.rv64':preset.name,
             mode:'Emulated RV64 compiler → '+(preset.os==='native'?'RV64 · Linux':preset.arch+' · '+preset.os),guestWallMs:performance.now()-t0,
             guestBuildMs:Number(view.getBigUint64(16,true))/1e6,
             guestRunMs:run&&preset.os==='native'?Number(view.getBigUint64(24,true))/1e6:undefined,exit},[bytes.buffer]);

@@ -15,7 +15,7 @@ test('only allow the selected target’s switches and runnable modes',()=>{
     const target=t.id;
     assert.deepEqual(resolveBuild({target,flags:[]}).args,t.args);
     assert.throws(()=>resolveBuild({target,flags:['--exe']}),/option/);
-    if(!['native','wasm'].includes(t.os))assert.throws(()=>resolveBuild({target,run:true}),/cannot run/);
+    if(!t.runnable)assert.throws(()=>resolveBuild({target,run:true}),/cannot run/);
   }
   assert.throws(()=>resolveBuild({target:'linux/x64/Object',flags:['--zbb']}),/option/);
   assert.throws(()=>resolveBuild({target:'windows/rv64/Executable'}),/target/);
@@ -32,7 +32,8 @@ test('emit each preset with default and combined flags',{skip:!cf},t=>{
   writeFileSync(join(cwd,'main.c'),source);
   writeFileSync(join(cwd,'disk.c'),'int f(int x){return x*6;} int main(void){return f(42);}');
   for(const preset of targets.values()){
-    if(preset.arch==='n64')continue; // Requires external IPL3.
+    // Language-specific modes are exercised with their corresponding examples.
+    if(preset.arch==='n64'||preset.direct||preset.args.some(a=>a.startsWith('--lang=')))continue;
     for(const flags of [undefined,allowed(preset)]){
       const {args,name}=resolveBuild({target:preset.id,flags});
       const path=join(cwd,name);
@@ -68,4 +69,10 @@ test('real r2 handles sym.main and stripped PE entry points',{skip:!cf||spawnSyn
     assert.ok(r.disassembly.includes(label));
     assert.match(r.pseudo,/\{/);
   }
+});
+
+test('direct execution requires an explicit, authorized run',async()=>{
+  const direct={...request,target:'native/Host/Direct run'};
+  await assert.rejects(buildProject(direct,{allowNativeRun:true}),/requires Run/);
+  await assert.rejects(buildProject({...direct,run:true}),/Native execution disabled/);
 });
