@@ -26,7 +26,8 @@ const shellInput=shellKeys(term);
 new ResizeObserver(()=>{if($('terminal').clientWidth)fit.fit();}).observe($('terminal'));
 function resizeShell(){shellWorker?.postMessage({resize:{cols:term.cols,rows:term.rows}});}
 term.onResize(resizeShell);
-function log(text) { term.writeln(String(text).replace(/[\x00-\x08\x0b-\x1f\x7f]/g,c=>c==='\r'?'':'�')); }
+function cleanText(text) { return String(text).replace(/[\x00-\x08\x0b-\x1f\x7f]/g,c=>c==='\r'?'':'�'); }
+function log(text) { term.writeln(cleanText(text)); }
 // Encode once per save or snapshot, instead of copying the entire file per key.
 function snapshot(){
   if(dirty&&files.has(active))files.set(active,encoder.encode(editor.state.doc.toString()));
@@ -157,7 +158,7 @@ function renderAnalysis(){
 }
 for(const b of panes)b.onclick=()=>{pane=b.dataset.pane;renderAnalysis();};
 $('download').onclick=()=>{if(result)download(result.name,result.bytes);};
-function wasm(action,bytes,signal,preferred){return workerCall(new Worker(new URL('./wasm-worker.js',import.meta.url),{type:'module'}),{action,bytes,preferred},signal);}
+function wasm(action,bytes,signal,preferred){return workerCall(new Worker(new URL('./wasm-worker.js',import.meta.url),{type:'module'}),{action,bytes,preferred},signal,30000,t=>term.write(cleanText(t)));}
 async function inspectBinary(bytes,name){
   const task=inspection=new AbortController();
   try{
@@ -246,7 +247,9 @@ async function build(run=false) {
       }catch(e){if(signal.aborted)throw e;log('Inspection: '+e.message);}
       if(run){
         try{
-          const x=await wasm('run',r.bytes,signal,/\.py$/i.test(path)?'run':undefined);
+          // Preserve old function-only Python projects. Scripts run CFabric's main.
+          const legacy=/\.py$/i.test(path)&&decoder.decode(data).split('\n').every(line=>/^(?:$|\s|#|def )/.test(line));
+          const x=await wasm('run',r.bytes,signal,legacy?'run':undefined);
           r.runMs=x.runMs;log(x.text);
         }catch(e){if(signal.aborted)throw e;log('Run: '+e.message);}
       }

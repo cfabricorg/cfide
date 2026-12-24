@@ -73,6 +73,12 @@ try {
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.locator('#panels [data-view=files]').click();
+  await page.locator('#file-input').setInputFiles({name:'print.py',mimeType:'text/plain',
+    buffer:Buffer.from('def run():\n    return 5050\nprint("Sum", run())\n')});
+  await page.waitForFunction(()=>document.querySelector('#path').textContent==='print.py');
+  await page.evaluate(()=>{const t=document.querySelector('#target');t.value='wasm';t.dispatchEvent(new Event('change'));});
+  await page.locator('#run').click();
+  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Sum 5050'));
   const file={name:'library.wasm',mimeType:'application/wasm',buffer:Buffer.from([0,97,115,109,1,0,0,0])};
   await page.locator('#file-input').setInputFiles([file,file]);
   await page.waitForFunction(()=>document.querySelector('#file-status').innerText.includes('Duplicate import'));
