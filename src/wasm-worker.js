@@ -11,7 +11,15 @@ self.onmessage = async ({data:{action,bytes,preferred}}) => {
     const env = Object.create(null);
     for (const name of ['sin','cos','tan','sqrt','exp','log','log2','log10','pow','abs','floor','ceil','round','trunc','atan','atan2','asin','acos','sinh','cosh','tanh','hypot','min','max']) env[name] = Math[name];
     env.fmod = (a,b)=>a%b; env.fabs = Math.abs;
-    let exit,instance,out='';
+    let exit,instance,frame,out='';
+    // Snapshot the last presented RGBA image. Never transfer live Wasm memory.
+    env.cf_present=(ptr,w,h)=>{
+      const width=Number(w),height=Number(h),offset=Number(ptr);
+      if(![width,height,offset].every(Number.isSafeInteger)||width<1||height<1||
+          width>4096||height>4096||width*height>4194304)throw Error('Invalid framebuffer dimensions');
+      const view=new Uint8ClampedArray(instance.exports.memory.buffer,offset,width*height*4);
+      frame={width,height,pixels:view.slice()};
+    };
     const flush=()=>{if(out){self.postMessage({log:out});out='';}};
     stdio(env,()=>instance.exports.memory,text=>{out+=text;if(out.length>=4096)flush();});
     const wasi_snapshot_preview1 = {proc_exit(code){exit=code; throw new Error('proc_exit');}};
@@ -61,6 +69,6 @@ self.onmessage = async ({data:{action,bytes,preferred}}) => {
     const entry=instance.exports[name];
     try { result = interactive?await WebAssembly.promising(entry)():entry(); } catch (e) { if(exit===undefined) throw e; result=exit; }
     flush();
-    self.postMessage({text:`${name}() → ${String(result)}`, runMs:performance.now()-start});
+    self.postMessage({text:`${name}() → ${String(result)}`, runMs:performance.now()-start,frame},frame?[frame.pixels.buffer]:[]);
   } catch(e) { self.postMessage({error:String(e.message||e)}); }
 };

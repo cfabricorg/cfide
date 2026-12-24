@@ -114,10 +114,10 @@ const samples=defaultFiles();
 for(const [path,text] of Object.entries(import.meta.glob('../examples/*',{query:'?raw',import:'default',eager:true})))
   samples.set(path.slice(3),encoder.encode(text));
 const choices=[...samples.keys()].map(example).sort((a,b)=>a.label.localeCompare(b.label));
-for(const [micro,title] of [[false,'Languages'],[true,'Micro languages']]){
+for(const title of ['Graphics','Languages','Micro languages']){
   const group=document.createElement('optgroup');
   group.label=title;
-  for(const item of choices.filter(x=>x.micro===micro)){
+  for(const item of choices.filter(x=>x.group===title)){
     const hint=item.target.direct?' · Run':item.target.runnable?'':' · Build';
     group.append(new Option(item.label+' · '+item.name+hint,item.path));
   }
@@ -196,19 +196,40 @@ $('import').onclick=()=>$('file-input').click();$('file-input').onchange=e=>{imp
 $('new-file').onclick=()=>{const name=prompt('Project-relative path','new.c');if(name===null)return;try{if(!validPath(name)||files.has(name))throw Error('Invalid or already existing file path');add([[name,new Uint8Array()]]);}catch(e){fileError(e);}};
 for(const type of ['dragenter','dragover'])$('files').addEventListener(type,e=>{e.preventDefault();$('files').classList.add('dragover');});for(const type of ['dragleave','drop'])$('files').addEventListener(type,e=>{e.preventDefault();$('files').classList.remove('dragover');if(type==='drop')importFiles([...e.dataTransfer.files]);});document.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();});document.addEventListener('drop',e=>{if(!$('files').contains(e.target)&&e.dataTransfer.files.length){e.preventDefault();importFiles([...e.dataTransfer.files]);}});
 $('toggle-files').onclick=()=>{const hidden=document.querySelector('main').classList.toggle('files-hidden');$('toggle-files').setAttribute('aria-expanded',String(!hidden));};
-function setResult(value){result=value;renderAnalysis();}
+function setResult(value){
+  result=value;
+  const canvas=$('screen');
+  if(value?.frame){
+    const {width,height,pixels}=value.frame;
+    canvas.width=width;
+    canvas.height=height;
+    canvas.getContext('2d').putImageData(new ImageData(pixels,width,height),0,0);
+    pane='image';
+    canvas.parentElement.querySelector('nav').scrollLeft=0;
+  }else if(canvas.width)canvas.width=0;
+  renderAnalysis();
+}
 const panes=[...document.querySelectorAll('[data-pane]')];
 function renderAnalysis(){
   const r=result;
   $('metrics').replaceChildren();
   $('download').hidden=!r?.bytes;
   for(const b of panes){
+    if(b.dataset.pane==='image')b.hidden=!r?.frame;
     if(b.dataset.pane==='code')b.textContent=r?.wat?'WAT':r?.tool==='r2'?'ASM':'Generated';
     if(b.dataset.pane==='asm')b.hidden=!(r?.wat&&r.disassembly);
     if(b.dataset.pane==='afl')b.hidden=!r?.afl;
     if(b.hidden&&b.dataset.pane===pane)pane='code';
   }
   for(const b of panes)b.classList.toggle('selected',b.dataset.pane===pane);
+  const image=pane==='image';
+  $('screen').hidden=$('png').hidden=!image;
+  $('analysis').hidden=image;
+  if(image){
+    $('download').hidden=true;
+    $('metrics').textContent=r.frame.width+' × '+r.frame.height+' RGBA';
+    return;
+  }
   if(!r){$('analysis').textContent='Build a source file or select a binary.';return;}
   for(const [key,value] of [['Mode',r.mode],['Exit',r.guestRunMs==null?undefined:r.exit],['Tool',r.tool],['Build',r.buildMs==null?null:r.buildMs.toFixed(2)+' ms'],['Guest build',r.guestBuildMs==null?null:r.guestBuildMs.toFixed(2)+' ms'],['Guest run',r.guestRunMs==null?null:r.guestRunMs.toFixed(2)+' ms'],['Guest request',r.guestWallMs==null?null:r.guestWallMs.toFixed(2)+' ms'],['Run',r.runMs==null?null:r.runMs.toFixed(3)+' ms'],['Binary',r.bytes?.length+' B'],['Instructions',r.instructions],['Exports',r.functions?.length]]){if(value==null)continue;const s=document.createElement('span');s.textContent=key+' · '+value;$('metrics').append(s);}
   const missing=r.tool==='r2'?'r2 found no function here. Try r2 /tmp/program in the Linux shell.':
@@ -217,6 +238,7 @@ function renderAnalysis(){
     pane==='afl'?r.afl:pane==='asm'?r.disassembly:r.wat||r.disassembly||missing;
 }
 for(const b of panes)b.onclick=()=>{pane=b.dataset.pane;renderAnalysis();};
+$('png').onclick=()=>$('screen').toBlob(blob=>{if(blob)download('frame.png',blob,'image/png');});
 $('download').onclick=()=>{if(result)download(result.name,result.bytes);};
 let guestInput,stdin,inputLine='';
 function readLine(send){
@@ -343,13 +365,13 @@ async function build(run=false) {
           // Preserve old function-only Python projects. Scripts run CFabric's main.
           const legacy=/\.py$/i.test(path)&&decoder.decode(data).split('\n').every(line=>/^(?:$|\s|#|def )/.test(line));
           const x=await wasm('run',r.bytes,signal,legacy?'run':undefined);
-          r.runMs=x.runMs;log(x.text);
+          r.runMs=x.runMs;r.frame=x.frame;log(x.text);
         }catch(e){if(signal.aborted)throw e;log('Run: '+e.message);}
       }
     }
     if(!signal.aborted){
       setResult(r);log(`${r.bytes.length} bytes · ${r.mode}`);
-      if(!run&&document.body.dataset.view==='output')showPanel('inspect');
+      if((!run||r.frame)&&document.body.dataset.view==='output')showPanel('inspect');
     }
   }catch(e){log(signal.aborted?'Stopped':e.message);}
   finally{guestInput=stdin=null;inputLine='';job=null;controls();term.write('cf> ');}

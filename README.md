@@ -14,7 +14,7 @@ In **Terminal → Linux shell**, tap **Ctrl** once and then a letter, for exampl
 
 ## Examples and terminal I/O
 
-**Files → Examples** has 42 programs covering all 39 frontends in the pinned compiler. The picker preserves edited files and selects the target for each sample. Most use Wasm. Try MiniPerl factorial, Python primes or C echo. The micro languages implement subsets of their namesakes. The picker lists them separately, including MicroForth alongside the separate Typed Forth frontend.
+**Files → Examples** has 44 programs covering all 39 frontends in the pinned compiler. The picker preserves edited files and selects the target for each sample. Most use Wasm. Try MiniPerl factorial, Python primes or C echo. The micro languages implement subsets of their namesakes. The picker lists them separately, including MicroForth alongside the separate Typed Forth frontend.
 
 | Example | Action | Result |
 | --- | --- | --- |
@@ -27,6 +27,14 @@ In **Terminal → Linux shell**, tap **Ctrl** once and then a letter, for exampl
 | V | Build | Standalone Linux x64 object. No V standard library is bundled. |
 
 Use the output selector under **RV64 guest** for direct execution, Wren VM or Native Wren objects, and **Other outputs → FPGA** for MicroPython Verilog. On the local bridge, direct execution requires `--allow-native-run`.
+
+### Graphics
+
+Choose **Files → Examples → Graphics**, select `mandelbrot.c` or `sunset.c` and press **Run**. Inspect opens the **Image** tab with the last frame. **Save PNG** exports the original resolution. Select WAT or ASM to inspect the module and download its binary.
+
+In a Wasm program, declare `extern void cf_present(const unsigned char *rgba, int width, int height);` and call it with packed RGBA bytes, left to right and top to bottom. Use alpha 255 for opaque pixels. The worker snapshots the pixels on each call and displays the last snapshot on return. Maximum dimensions are 4096 per side and 4,194,304 pixels total. This browser import is specific to CFIDE.
+
+### Input and output
 
 CFabric compiles ordinary programs. C uses `main`, Python runs top-level statements such as `print(sum_to(100))`, and older function-only examples can still export `run`. A process return value is an exit status. Use `printf` to print the full value.
 

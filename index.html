@@ -43,13 +43,16 @@
   </section>
   <div id="divider" role="separator" aria-label="Resize editor" tabindex="0" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50"></div>
   <section id="inspect">
-    <nav aria-label="Inspector"><button data-pane="code" class="selected">Generated</button>
+    <nav aria-label="Inspector"><button data-pane="image" hidden>Image</button>
+      <button data-pane="code" class="selected">Generated</button>
       <button data-pane="asm" hidden title="r2 pdf">ASM</button>
       <button data-pane="afl" hidden title="r2 afl">Functions</button>
       <button data-pane="pseudo" title="r2 pdc">Pseudocode</button>
       <button data-pane="bytes">Bytes</button></nav>
     <div id="metrics" aria-live="polite"></div>
+    <canvas id="screen" aria-label="Program framebuffer" hidden></canvas>
     <pre id="analysis">Build a source file or select a binary.</pre>
+    <button id="png" hidden>Save PNG</button>
     <button id="download" hidden>Download binary</button>
   </section>
   <section id="output">

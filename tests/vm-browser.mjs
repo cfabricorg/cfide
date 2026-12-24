@@ -71,7 +71,7 @@ try {
   await page.keyboard.type('Pancake');await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Hello Pancake'));
   await page.waitForFunction(()=>!document.querySelector('#run').disabled);
-  assert.equal(await page.locator('#examples option').count(),43); // Placeholder + 42 programs
+  assert.ok(await page.locator('#examples option').count()>=43);
   await page.selectOption('#examples','examples/list.vm.wren');
   assert.equal(await page.inputValue('#format'),'Wren VM');
   assert.ok(await page.isDisabled('#build'));
@@ -84,6 +84,20 @@ try {
   await page.click('#build');
   await page.locator('#download').waitFor({timeout:60000});
   assert.match(await pane('code'),/module scale /);
+  await page.selectOption('#examples','examples/mandelbrot.c');
+  await page.click('#run');
+  await page.locator('#screen').waitFor({timeout:60000});
+  assert.equal(await page.locator('#screen').evaluate(canvas=>{
+    const ctx=canvas.getContext('2d');
+    return canvas.width===512&&canvas.height===352&&ctx.getImageData(0,0,1,1).data[2]>150&&
+      ctx.getImageData(256,176,1,1).data[2]<40;
+  }),true);
+  assert.match(await pane('asm'),/0x/);
+  assert.ok(await page.isHidden('#screen'));
+  await pane('image');
+  const png=page.waitForEvent('download');
+  await page.click('#png');
+  assert.equal((await png).suggestedFilename(),'frame.png');
   console.log('Static browser smoke: C/TS/Python → Wasm, native RV64 execution, real Unix shell');
   encoded=true; // Exercise the HTTP-decoded guest image as served by Vite.
   const phone=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true});

@@ -53,11 +53,18 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
     if(target.os==='native'){assert.ok(bytes.length>64);continue;}
     if(target.os==='linux'){assert.equal(bytes.readUInt16LE(18),{x64:62,arm64:183,rv64:243}[target.arch]);continue;}
     const input=[67n,70n,10n],env={getchar:()=>input.shift()??-1n};
-    let text='';
+    let text='',colors=0;
+    env.log=Math.log;
+    env.sin=Math.sin;
+    env.cf_present=(ptr,w,h)=>{
+      const pixels=new Uint32Array(instance.exports.memory.buffer,Number(ptr),Number(w*h));
+      colors=new Set(pixels).size;
+    };
     stdio(env,()=>instance.exports.memory,t=>text+=t);
     const {instance}=await WebAssembly.instantiate(bytes,{env});
     const rc=instance.exports.main();
-    if(name in results)assert.equal(Number(rc),results[name],name);
+    if(example(path).group==='Graphics')assert.ok(colors>100,name);
+    else if(name in results)assert.equal(Number(rc),results[name],name);
     else assert.equal(text.trim(),printed[name],name);
   }
 });

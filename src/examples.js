@@ -17,10 +17,12 @@ const presets={
   hc:'native/Host/Direct run','vm.wren':'native/Host/Wren VM',
   'native.wren':'native/Host/Native Wren object','micro.py':'emit/FPGA/MicroPython Verilog'
 };
+const graphics=['mandelbrot.c','sunset.c'];
 export function example(path){
   const name=path.split('/').at(-1),ext=name.slice(name.indexOf('.')+1);
   const micro=Object.hasOwn(microNames,ext);
   const label=micro?'Micro'+microNames[ext]:names[ext];
   const target=targets.get(presets[ext]||'wasm/wasm32/Module');
-  return {path,name,micro,label,target};
+  const group=graphics.includes(name)?'Graphics':micro?'Micro languages':'Languages';
+  return {path,name,group,label,target};
 }
