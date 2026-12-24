@@ -36,7 +36,7 @@ Use **Files → URL** for HTTPS files and ZIPs up to 16 MiB. The browser sends n
 
 ## GitHub Pages and releases
 
-Every push to `main` updates [GitHub Pages](https://cfabricorg.github.io/cfide/) once both CI jobs pass. Pull requests and other branches run the tests without deploying.
+Only the latest push to `main` updates [GitHub Pages](https://cfabricorg.github.io/cfide/) after both CI jobs pass. A new push cancels older runs for the same branch or pull request. Different branches, pull requests and release tags run independently. Pull requests and branches other than `main` only run tests.
 
 To publish a downloadable [release](https://github.com/cfabricorg/cfide/releases), push a numeric `MAJOR.MINOR.PATCH` tag, for example `git push origin 0.1.1` after creating it with `git tag 0.1.1`. The tag builds and tests its own archive without changing the live site.
 
