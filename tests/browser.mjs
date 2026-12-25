@@ -152,11 +152,15 @@ try {
   await page.click('#panels [data-view=files]');
   await page.selectOption('#examples','examples/stdin.py');
   await page.click('#run');
-  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Enter text, then EOF'));
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Name?'));
   await page.keyboard.type('Python stdin');await page.keyboard.press('Enter');
-  await page.locator('#program-eof').waitFor({state:'visible'});
-  await page.click('#program-eof');
-  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('You typed:')&&document.querySelector('#program-output').innerText.includes('Python stdin')&&document.querySelector('#program-output').innerText.includes('main() → 0'));
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Hello Python stdin')&&document.querySelector('#program-output').innerText.includes('main() → 0'));
+  await page.waitForFunction(()=>!document.querySelector('#run').disabled);
+
+  await page.click('#run');
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Name?'));
+  await page.locator('#program-eof').click();
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('EOF')&&document.querySelector('#program-output').innerText.includes('main() → 0'));
   await page.waitForFunction(()=>!document.querySelector('#run').disabled);
 
   await page.click('#panels [data-view=files]');

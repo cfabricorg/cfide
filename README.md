@@ -48,8 +48,8 @@ CodeMirror's current-file suggestions and signature hints remain syntax-based un
 | DYNAMO | Build | RV64 object for a compound interest model |
 | Assembly | Build | ARM64 object computing 6 × 7 |
 | V | Build | Standalone Linux x64 object. No V standard library is bundled. |
-| Lisp | Build | Linux x64 object. The pinned Lisp entry point returns the final expression as its exit status; it is not presented as a conventional executable demo. |
-| Typed Forth | Run | Native guest prints the cube; the pinned frontend only supports its numeric output word on hosted native targets. |
+| Lisp | Run | Wasm prints the final numeric expression (55) and returns 0. |
+| Typed Forth | Run | Wasm prints the cube using the numeric output word `.` and returns 0. |
 
 Use the output selector under **RV64 guest** for direct execution, Wren VM or Native Wren objects, and **Other outputs → FPGA** for MicroPython Verilog. On the local bridge, direct execution requires `--allow-native-run`.
 
@@ -69,7 +69,7 @@ CFabric compiles ordinary programs. C uses `main`, Python runs top-level stateme
 
 The Wasm runner handles basic CFabric `printf` formats, `puts`, `putchar`, `write` (stdout and stderr share the terminal), and TypeScript scalar/literal `console.log`. It does not implement the full TypeScript CORE runtime.
 
-**Files → Examples → Interactive** offers C `getchar` and `read` (Wasm with JavaScript Promise Integration; switches to RV64 guest if JSPI is unavailable), C `fgets` (RV64), TypeScript via a typed native `getchar` import (Wasm), and Python `open("/dev/stdin").read()` (Wasm). All are compiled by CFabric. The Python sample reads to EOF rather than using unsupported Python `input()`; its Wasm libc adapter provides bounded read-only stdin, not a filesystem. The TypeScript sample includes a separate native-module ABI declaration and prints the character code. TypeScript and Python input require JSPI; native TypeScript does not target RV64, and the guest has no external C linker for Python's executable path. Conventional C `fgets` requires the native guest because the pinned Wasm backend cannot lower the external stdio stream pointer. In Output, type a line and press Enter; press Ctrl+D or **EOF** on an empty line to end input, or **Stop** to interrupt execution. The local HTTP compiler bridge does not accept interactive native input.
+**Files → Examples → Interactive** offers C `getchar` and `read` (Wasm with JavaScript Promise Integration; switches to RV64 guest if JSPI is unavailable), C `fgets` (RV64), TypeScript via a typed native `getchar` import (Wasm), and Python `input("Name? ")` (Wasm). All are compiled by CFabric. Python reads one line (up to 4095 bytes); EOF before a line raises `EOFError`, handled in the sample. The Wasm libc adapter provides bounded stdin, not a filesystem. The TypeScript sample includes a separate native-module ABI declaration and prints the character code. TypeScript and Python input require JSPI; native TypeScript does not target RV64, and the guest has no external C linker for Python's executable path. Conventional C `fgets` requires the native guest because the pinned Wasm backend cannot lower the external stdio stream pointer. In Output, type a line and press Enter; press Ctrl+D or **EOF** on an empty line to end input, or **Stop** to interrupt execution. The local HTTP compiler bridge does not accept interactive native input.
 
 Use **Files → URL** for HTTPS files and ZIPs up to 16 MiB. The browser sends no credentials. Cross-origin servers must allow CORS. This import runs outside the VM. The guest has no network interface.
 
@@ -122,7 +122,7 @@ Prerequisites on a Linux build host: Node 22+, GNU make, a RISC-V 64-bit Linux c
 
 ```sh
 git clone https://github.com/cfabricorg/cfabric.git /tmp/cfide-cfabric
-git -C /tmp/cfide-cfabric checkout 87feaaa068337b3fcd4df162cc7d722afb5099b3
+git -C /tmp/cfide-cfabric checkout a8722ab72f755da1eb50425e1e6844aff25b2ee9
 git clone https://github.com/fernandotcl/TinyEMU.git /tmp/cfide-tinyemu
 git -C /tmp/cfide-tinyemu checkout 56ba49be40a3d24b65bcb3ec2180f2bdddd7b0c3
 # Activate emsdk 4.0.22 in the shell before running:

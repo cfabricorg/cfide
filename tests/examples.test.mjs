@@ -42,12 +42,12 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
     'fibonacci.nim':'55','gcd.adb':'6','hypotenuse.fs':'25','mean.r':'20','odd.f90':'64',
     'pairs.jl':'28','powers.d':'243','product.cs':'120','sequence.bas':'15\n31\n63\n127\n255',
     'sum.pas':'325','volume.odin':'343','stdin.ts':'Enter a letter:\nCharacter code: 67',
-    'stdin.py':'Enter text, then EOF (Ctrl+D):\nYou typed:\nCF'};
-  const buildOnly={'fib.lisp':'linux/x64/Object','triangle.v':'linux/x64/Object',
+    'stdin.py':'Name? Hello CF','fib.lisp':'55','cube.tforth':'125'};
+  const buildOnly={'triangle.v':'linux/x64/Object',
     'multiply.s':'linux/arm64/Object','savings.dyn':'linux/rv64/Object',
     'shared.native.wren':'native/Host/Native Wren object','scale.micro.py':'emit/FPGA/MicroPython Verilog'};
   const direct={'table.hc':'native/Host/Direct run','list.vm.wren':'native/Host/Wren VM'};
-  const native={'cube.tforth':'125','line.c':'Name? Hello CF'};
+  const native={'line.c':'Name? Hello CF'};
   for(const [path,data] of files){
     const {name,target,label}=example(path);
     assert.ok(label&&target,path);
@@ -87,8 +87,8 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
       new Uint8Array(instance.exports.memory.buffer,Number(ptr),data.length).set(data);return BigInt(data.length);
     }};
     if(name==='stdin.py')Object.assign(env,{
-      fopen:()=>1n,calloc:()=>{const ptr=instance.exports.memory.buffer.byteLength;instance.exports.memory.grow(1);return BigInt(ptr);},
-      fread:(ptr)=>{new Uint8Array(instance.exports.memory.buffer,Number(ptr),3).set([67,70,10]);return 3n;},fclose:()=>0n
+      calloc:()=>{const ptr=instance.exports.memory.buffer.byteLength;instance.exports.memory.grow(1);return BigInt(ptr);},
+      fflush:()=>0n,exit:code=>{throw Error('Unexpected exit '+code);}
     });
     let text='',colors=0;
     env.log=Math.log;

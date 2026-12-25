@@ -13,7 +13,7 @@ const microNames={
 };
 // Compound suffixes distinguish profiles that share a source extension.
 const presets={
-  lisp:'linux/x64/Object',tforth:'native/Host/Executable',v:'linux/x64/Object',s:'linux/arm64/Object',dyn:'linux/rv64/Object',
+  v:'linux/x64/Object',s:'linux/arm64/Object',dyn:'linux/rv64/Object',
   hc:'native/Host/Direct run','vm.wren':'native/Host/Wren VM',
   'native.wren':'native/Host/Native Wren object','micro.py':'emit/FPGA/MicroPython Verilog'
 };

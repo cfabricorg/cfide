@@ -25,7 +25,8 @@ self.onmessage = async ({data:{action,bytes,preferred}}) => {
     const finishText=stdio(env,()=>instance.exports.memory,text=>{out+=text;if(out.length>=4096&&!/\x1b(?:\[[0-9;]{0,48})?$/.test(out))flush();});
     finishOutput=()=>{finishText();flush();};
     env.fflush=()=>{flush();return 0n;};
-    const wasi_snapshot_preview1 = {proc_exit(code){exit=code; throw new Error('proc_exit');}};
+    env.exit=code=>{exit=code;throw Error('exit');};
+    const wasi_snapshot_preview1 = {proc_exit:env.exit};
     const imports = {env,wasi_snapshot_preview1};
     const requested=WebAssembly.Module.imports(module);
     const interactive=requested.some(i=>i.module==='env'&&['read','getchar','fgets','fread'].includes(i.name));
@@ -56,9 +57,21 @@ self.onmessage = async ({data:{action,bytes,preferred}}) => {
       });
       // The Python frontend lowers open/read/close to libc imports. Support only
       // stdin, not an arbitrary virtual filesystem or native Python interpreter.
+      let allocated=0;
+      const limit=1024*1024;
+      if(requested.some(i=>i.module==='env'&&i.name==='calloc')){
+        env.calloc=(count,size)=>{
+          const length=count*size;
+          if(count<0n||size<0n||length>BigInt(limit-allocated))throw Error('Wasm stdin allocation limit (1 MiB)');
+          // Grow outside the compiler's statically allocated memory. New pages
+          // are zeroed by WebAssembly; no fabricated pointer into guest data.
+          const memory=instance.exports.memory,ptr=memory.buffer.byteLength,pages=Math.ceil(Math.max(1,Number(length))/65536);
+          if(allocated+pages*65536>limit)throw Error('Wasm stdin allocation limit (1 MiB)');
+          memory.grow(pages);allocated+=pages*65536;return BigInt(ptr);
+        };
+      }
       if(requested.some(i=>i.module==='env'&&i.name==='fread')){
-        let open=false,allocated=0;
-        const limit=1024*1024;
+        let open=false;
         function cstring(ptr){
           const bytes=new Uint8Array(instance.exports.memory.buffer),start=Number(ptr);
           if(start<0||start>=bytes.length)throw Error('Invalid stdin path');
@@ -74,15 +87,6 @@ self.onmessage = async ({data:{action,bytes,preferred}}) => {
         env.fclose=handle=>{
           if(!open||handle!==1n)return -1n;
           open=false;return 0n;
-        };
-        env.calloc=(count,size)=>{
-          const length=count*size;
-          if(count<0n||size<0n||length>BigInt(limit-allocated))throw Error('Wasm stdin allocation limit (1 MiB)');
-          // Grow outside the compiler's statically allocated memory. New pages
-          // are zeroed by WebAssembly; no fabricated pointer into guest data.
-          const memory=instance.exports.memory,ptr=memory.buffer.byteLength,pages=Math.ceil(Math.max(1,Number(length))/65536);
-          if(allocated+pages*65536>limit)throw Error('Wasm stdin allocation limit (1 MiB)');
-          memory.grow(pages);allocated+=pages*65536;return BigInt(ptr);
         };
         env.fread=new WebAssembly.Suspending(async(ptr,size,count,handle)=>{
           if(!open||handle!==1n||size<0n||count<0n||ptr<0n||size*count>BigInt(limit)||
