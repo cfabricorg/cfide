@@ -341,6 +341,8 @@ try {
   await phone.keyboard.type('cat session.txt');
   await phone.keyboard.press('Enter');
   await output(/\npreserved\s+\/project #/);
+  // The keyboard hides the terminal toolbar on small screens.
+  await tap('#keyboard');
   await phone.waitForFunction(()=>!document.querySelector('#sync-shell').disabled,null,{timeout:30000});
   await tap('#sync-shell');
   await phone.waitForFunction(()=>document.querySelector('#file-status').textContent.includes('synchronized'));
