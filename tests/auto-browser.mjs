@@ -83,8 +83,19 @@ try{
   await waitN(7);await fresh();
   assert.equal(requests[6].path,'main.c');
   // Turning auto-build off cancels the debounce and persists across reload.
-  await page.keyboard.insertText(' ');
-  await page.click('.brand');await page.uncheck('#auto-build');await page.keyboard.press('Escape');
+  await page.click('.brand');
+  // Exercise edit + disable in one in-page operation, rather than racing
+  // the 300 ms debounce with multiple Playwright actionability checks.
+  const queued=await page.evaluate(async()=>{
+    document.querySelector('.cm-content').focus();
+    document.execCommand('insertText',false,' ');
+    await new Promise(requestAnimationFrame);
+    const queued=document.querySelector('#build-status').textContent.includes('queued');
+    document.querySelector('#auto-build').click();
+    return queued;
+  });
+  assert.ok(queued);
+  await page.keyboard.press('Escape');
   assert.ok(await page.isVisible('#build'));
   await page.waitForTimeout(400);assert.equal(requests.length,7);
   await page.click('#build');await waitN(8);await fresh();
