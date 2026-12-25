@@ -3,7 +3,8 @@ import {vim,Vim} from '@replit/codemirror-vim';
 import {EditorState,Compartment} from '@codemirror/state';
 import {HighlightStyle, syntaxHighlighting} from '@codemirror/language';
 import {tags} from '@lezer/highlight';
-import {mode,assistance} from './symbols.js';
+import {keymap} from '@codemirror/view';
+import {mode,assistance,renameEdits} from './symbols.js';
 import {Terminal} from '@xterm/xterm';
 import {FitAddon} from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
@@ -81,6 +82,44 @@ const keys=new Compartment();
 const vi=setting('vi',false,()=>editor.dispatch({effects:keys.reconfigure(vi.checked?vim():[])}));
 Vim.defineEx('write','w',flushSave);
 function button(text, fn, label){const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(label)b.setAttribute('aria-label',label);return b;}
+$('rename').onclick=renameFunction;
+function renameFunction(){
+  $('menu').hidePopover();
+  const state=editor.state;
+  const word=state.wordAt(state.selection.main.head);
+  const from=prompt('Function to rename across C/C++, JS/TS and Python',word?state.sliceDoc(word.from,word.to):'');
+  if(!from)return;
+  const to=prompt('New name for '+from,from);
+  if(!to||from===to)return;
+  if(![from,to].every(name=>/^[A-Za-z_]\w*$/.test(name)))return alert('Use a portable identifier.');
+  const project=new Map(snapshot()),summary=[];
+  let changes;
+  try{
+    for(const [path,data] of project){
+      if(!isText(path,data))continue;
+      const text=path===active?state.doc.toString():decoder.decode(data);
+      const edits=renameEdits(path,text,from,to);
+      if(!edits.length)continue;
+      const parts=[];
+      let at=0;
+      for(const edit of edits){
+        parts.push(text.slice(at,edit.from),to);
+        at=edit.to;
+      }
+      parts.push(text.slice(at));
+      project.set(path,encoder.encode(parts.join('')));
+      if(path===active)changes=edits;
+      summary.push(path+' ('+edits.length+')');
+    }
+    validate(project);
+  }catch(e){return alert(e.message);}
+  if(!summary.length)return alert('No declarations or direct calls found for '+from);
+  if(!confirm('Rename '+from+' → '+to+'?\nAll matching function declarations and direct calls will change, even in unrelated scopes.\n\n'+summary.join('\n')))return;
+  files=project;
+  if(changes)editor.dispatch({changes});
+  invalidate();
+  scheduleSave();
+}
 function selectFile(path){
   if(path!==active)open(path);
   if(document.body.dataset.view==='files')showPanel('work');
@@ -100,6 +139,7 @@ function open(path){
   if(text){
     editor.setState(EditorState.create({doc:decoder.decode(data),extensions:[
       keys.of(vi.checked?vim():[]),basicSetup,theme,highlight,mode(path),assistance(),
+      keymap.of([{key:'F2',run:()=>{renameFunction();return true;}}]),
       EditorView.contentAttributes.of({autocorrect:'off',autocapitalize:'off'}),
       EditorView.updateListener.of(u=>{
         if(!u.docChanged)return;

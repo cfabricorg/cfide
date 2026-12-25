@@ -14,6 +14,12 @@ Use the bottom bar to switch between **Files**, **Editor**, **Inspect** and **Te
 
 In **Terminal → Linux shell**, tap **Ctrl** once and then a letter, for example **C** to interrupt a command. **Esc** leaves insert mode in vi. **Tab** completes a command and **↑** recalls the previous one. The keyboard button hides or shows the phone keyboard without closing the shell.
 
+## Editor assistance
+
+Start typing an identifier or press **Ctrl+Space** for current-file suggestions. Place the cursor inside a call for its declared signature. These use the CodeMirror syntax tree and work offline. The pinned compiler predates `cfabric lsp`.
+
+**cf → Rename function** or **F2** previews the affected files and match counts. Try it on a C function and a Python or TypeScript call with the same name. The demo changes named declarations and direct calls in C/C++, JS/TS and Python. It skips comments, strings and member calls. It matches by spelling across scopes, without resolving symbol identity. Export a ZIP first for a project-wide undo.
+
 ## Examples and terminal I/O
 
 **Files → Examples** has 45 programs covering all 39 frontends in the pinned compiler. The picker preserves edited files and selects the target for each sample. Most use Wasm. Try MiniPerl factorial, Python primes or C echo. The micro languages implement subsets of their namesakes. The picker lists them separately, including MicroForth alongside the separate Typed Forth frontend.

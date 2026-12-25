@@ -117,6 +117,25 @@ try {
   await page.keyboard.type('(');
   await page.locator('.signature').waitFor({timeout:4000});
   assert.equal(await page.innerText('.signature'),'triple(int count)');
+  await page.locator('#file-input').setInputFiles({name:'tips.py',mimeType:'text/plain',
+    buffer:Buffer.from('print(triple(2)) # triple(3)')});
+  await page.waitForFunction(()=>document.querySelector('#path').textContent==='tips.py');
+  let preview;
+  page.once('dialog',async first=>{
+    page.once('dialog',async next=>{
+      page.once('dialog',async last=>{preview=last.message();await last.accept();});
+      await next.accept('scale');
+    });
+    await first.accept('triple');
+  });
+  await editor.focus();
+  await page.keyboard.press('F2');
+  await page.waitForFunction(()=>document.querySelector('.cm-content').innerText.includes('scale(2)'),null,{timeout:4000});
+  assert.match(preview,/tips.c/);
+  assert.match(preview,/tips.py/);
+  assert.match(await editor.innerText(),/scale\(2\).*# triple/);
+  await page.click('#tabs [aria-label="tips.c"]');
+  assert.match(await editor.innerText(),/int scale/);
   await page.click('.brand');
   await page.selectOption('#font-size','10');
   await page.check('#vi');
