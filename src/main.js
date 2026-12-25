@@ -20,7 +20,7 @@ import {workerCall} from './worker-client.js';
 const $=id=>document.getElementById(id);
 let files=defaultFiles(), tabs=['main.c'], active='main.c', db, result, pane='code', job, backend, vmAvailable=false, shellWorker, timer, command='';
 const selection=compilerControls(()=>isWasm(files.get(active))?controls():invalidate());
-let inspection,dirty=false;
+let inspection,r2Result,dirty=false;
 const vmBase=new URL('./toolchain/',document.baseURI).href;
 function vmWorker(){return new Worker(new URL('./vm-worker.js',import.meta.url),{type:'module'});}
 function setting(id,fallback,apply){
@@ -259,6 +259,7 @@ function renderAnalysis(){
   $('metrics').replaceChildren();
   $('download').hidden=!r?.bytes;
   for(const b of panes){
+    if(b.dataset.pane==='r2')b.hidden=!vmAvailable||!r?.bytes||!!r.text;
     if(b.dataset.pane==='image')b.hidden=!r?.frame;
     if(b.dataset.pane==='code')b.textContent=r?.wat?'WAT':r?.tool==='r2'?'ASM':'Generated';
     if(b.dataset.pane==='asm')b.hidden=!(r?.wat&&r.disassembly);
@@ -266,9 +267,15 @@ function renderAnalysis(){
     if(b.hidden&&b.dataset.pane===pane)pane='code';
   }
   for(const b of panes)b.classList.toggle('selected',b.dataset.pane===pane);
-  const image=pane==='image';
+  const image=pane==='image',shell=pane==='r2';
+  if(shell!==($('terminal').parentElement===$('r2-shell'))){
+    $(shell?'r2-shell':'output').append($('terminal'),$('keys'));
+  }
+  $('r2-shell').hidden=$('return-terminal').hidden=!shell;
+  $('metrics').hidden=shell;
   $('screen').hidden=$('png').hidden=!image;
-  $('analysis').hidden=image;
+  $('analysis').hidden=image||shell;
+  if(shell){$('download').hidden=true;return;}
   if(image){
     $('download').hidden=true;
     $('metrics').textContent=r.frame.width+' × '+r.frame.height+' RGBA';
@@ -282,7 +289,29 @@ function renderAnalysis(){
   $('analysis').textContent=pane==='pseudo'?r.pseudo||missing:
     pane==='afl'?r.afl:pane==='asm'?r.disassembly:r.wat||r.disassembly||missing;
 }
-for(const b of panes)b.onclick=()=>{pane=b.dataset.pane;renderAnalysis();};
+function showAnalysis(name){
+  if(name==='r2'&&shellWorker&&result!==r2Result){
+    if(!confirm('Replace the open Linux shell with r2 on this build? Shell-only changes will be lost.'))return;
+    closeShell();
+  }
+  pane=name;
+  renderAnalysis();
+  if(pane==='r2'){
+    if(!shellWorker){
+      startShell();
+      r2Result=result;
+      shellWorker.postMessage({input:'r2 -N -e scr.utf8=true -c aa /tmp/program\n'});
+    }
+    fit.fit();
+    term.focus();
+  }
+}
+for(const b of panes)b.onclick=()=>showAnalysis(b.dataset.pane);
+$('close-r2').onclick=closeShell;
+$('return-terminal').onclick=()=>showAnalysis('code');
+document.querySelector('#panels [data-view=output]').addEventListener('click',()=>{
+  if(pane==='r2')showAnalysis('code');
+});
 $('png').onclick=()=>$('screen').toBlob(blob=>{if(blob)download('frame.png',blob,'image/png');});
 $('download').onclick=()=>{if(result)download(result.name,result.bytes);};
 let guestInput,stdin,inputLine='';
@@ -321,6 +350,7 @@ async function discover(){
     if(vmAvailable){
       $('backend').textContent='Browser · RISC-V Linux available';
       $('shell').disabled=false;
+      if(result)renderAnalysis();
       $('target').querySelector('[value=native]').textContent='RV64 guest';
     }
   } catch {/* optional guest */}
@@ -429,15 +459,16 @@ $('clear').onclick=()=>{
   if(!shellWorker&&!job){command='';term.write('\r\x1b[2Kcf> ');}
 };
 function closeShell(){
-  shellWorker?.terminate();shellWorker=null;
+  shellWorker?.terminate();shellWorker=r2Result=null;
+  if(pane==='r2')showAnalysis('code');
   $('keys').hidden=true;
   $('shell').textContent='Linux shell';
   // Leave full-screen programs and restore the cursor when closing a running shell.
   if(term.buffer.active.type==='alternate')term.write('\x1b[?1049l');
-  term.write('\x1b[!p\x1b[?25h\r\ncf> ');controls();
+  term.write('\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[!p\x1b[?25h\r\ncf> ');controls();
 }
-$('shell').onclick=()=>{
-  if(shellWorker)return closeShell();
+$('shell').onclick=()=>shellWorker?closeShell():startShell();
+function startShell(){
   if(job)return;
   command='';term.writeln('\r\nBooting isolated RISC-V Linux…');
   const worker=shellWorker=vmWorker();
@@ -451,7 +482,7 @@ $('shell').onclick=()=>{
     if(data.error){log(data.error);closeShell();}
   };
   worker.postMessage({action:'shell',base:vmBase,files:snapshot(),artifact:result?.bytes});
-};
+}
 function queryR2(cmd) {
   if(!result)return log('Build an object or executable first.');
   const output=cmd==='afl'?result.afl:cmd==='pdc'?result.pseudo:result.tool==='r2'?result.disassembly:null;
@@ -469,9 +500,9 @@ term.onData(data=>{
       if(cmd==='ls')log([...files.keys()].sort().join('\n'));
       else if(cmd==='clear')term.clear();
       else if(/^(?:r2 )?(afl|pdf|pdc)$/.test(cmd))queryR2(cmd.split(' ').at(-1));
-      else if(cmd==='r2'&&result&&vmAvailable){
-        $('shell').click();
-        shellWorker.postMessage({input:'r2 /tmp/program\n'});
+      else if(cmd==='r2'&&result&&!result.text&&vmAvailable){
+        showPanel('inspect');
+        showAnalysis('r2');
         return;
       }
       else if(cmd==='r2'||cmd==='help'||cmd==='')log('Commands: build, run, ls, clear, help. r2: afl, pdf, pdc (last build).');

@@ -55,7 +55,11 @@
       <button data-pane="asm" hidden title="r2 pdf">ASM</button>
       <button data-pane="afl" hidden title="r2 afl">Functions</button>
       <button data-pane="pseudo" title="r2 pdc">Pseudocode</button>
-      <button data-pane="bytes">Bytes</button></nav>
+      <button data-pane="bytes">Bytes</button>
+      <button data-pane="r2" hidden>r2</button></nav>
+    <div id="r2-shell" hidden>
+      <div class="panel-title">r2 · /tmp/program <button id="close-r2">Close shell</button></div>
+    </div>
     <div id="metrics" aria-live="polite"></div>
     <canvas id="screen" aria-label="Program framebuffer" hidden></canvas>
     <pre id="analysis">Build a source file or select a binary.</pre>
@@ -64,6 +68,7 @@
   </section>
   <section id="output">
     <div class="panel-title">Terminal <div><button id="shell" disabled>Linux shell</button> <button id="clear">Clear</button></div></div>
+    <button id="return-terminal" hidden>Show r2 terminal here</button>
     <div id="terminal"></div>
     <div id="keys" role="group" aria-label="Shell keys" hidden>
       <button data-key="esc">Esc</button>

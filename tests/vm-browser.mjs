@@ -40,6 +40,13 @@ try {
   assert.match(await pane('asm'),/i64.const/);
   assert.match(await pane('pseudo'),/entry0|main/);
   assert.match(await pane('afl'),/0x/);
+  await page.click('[data-pane=r2]');
+  await page.waitForFunction(()=>document.querySelector('#r2-shell').innerText.includes('[0x'),null,{timeout:60000});
+  await page.keyboard.type('p8 4 @ 0');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('#r2-shell').innerText.includes('0061736d'));
+  await page.click('#close-r2');
+  assert.ok(await page.isVisible('#output #terminal'));
   await page.getByRole('button',{name:'examples/sum.ts',exact:true}).click();await run(/main\(\) → 5050/);
   await page.getByRole('button',{name:'examples/sum.py',exact:true}).click();await run(/Sum = 5050/);
   await page.selectOption('#examples','examples/factorial.pl');
