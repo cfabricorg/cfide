@@ -3,12 +3,12 @@ import {resolveBuild,checkArtifact} from './targets.js';
 import {parseR2} from './r2.js';
 const HEADER=512, EXCHANGE=20*1024*1024;
 const decoder=new TextDecoder();
-function request(files,path,preset,run,artifact){
+function request(files,path,preset,run,artifact,rpc){
   validate(files);
-  const size=artifact?.length||0;
+  const size=(rpc||artifact)?.length||0;
   if(size>MAX_BYTES)throw Error('Guest artifact exceeds 16 MiB');
   const bytes=new Uint8Array(EXCHANGE+Math.ceil(size/512)*512), view=new DataView(bytes.buffer);
-  bytes.set(encoder.encode(preset?'CFQ2':'CFS1'));
+  bytes.set(encoder.encode(rpc?'CFL1':preset?'CFQ2':'CFS1'));
   view.setUint32(4,preset?preset.mask:size,true);
   view.setUint32(8,+(run&&preset?.os==='native'),true);
   view.setUint32(12,files.size,true);
@@ -26,7 +26,7 @@ function request(files,path,preset,run,artifact){
     offset+=8;putName(p,offset-8);
     bytes.set(data,offset);offset+=data.length;
   }
-  if(size)bytes.set(artifact,offset);
+  if(size)bytes.set(rpc||artifact,offset);
   return bytes;
 }
 async function fetchAsset(url,compressed=false){
@@ -39,6 +39,23 @@ async function fetchAsset(url,compressed=false){
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 let instance, shell=false, interactive=false, pending='';
+const RUN_MARKER='\x1eCFIDE-RUN\x1f';
+let program=false,consolePending='';
+function consoleLog(text,flush=false){
+  const post=(log,channel)=>{if(log)self.postMessage({log,channel});};
+  if(shell)return post(text,'terminal');
+  if(!interactive)return post(text,'build');
+  if(program)return post(text,'program');
+  consolePending+=text;
+  const at=consolePending.indexOf(RUN_MARKER);
+  if(at!==-1){
+    post(consolePending.slice(0,at),'build');
+    program=true;post(consolePending.slice(at+RUN_MARKER.length),'program');consolePending='';
+  }else if(flush||consolePending.length>=RUN_MARKER.length){
+    const n=flush?consolePending.length:consolePending.length-RUN_MARKER.length+1;
+    post(consolePending.slice(0,n),'build');consolePending=consolePending.slice(n);
+  }
+}
 function input(text){
   const bytes=encoder.encode(text);
   if(!bytes.length)return;
@@ -66,9 +83,9 @@ self.onmessage=async({data})=>{
   }
   if(instance)return;
   try{
-    const {base,path,run,files}=data;shell=data.action==='shell';
-    const preset=shell?null:resolveBuild(data);
-    interactive=shell||(run&&preset.os==='native');
+    const {base,path,run,files,rpc}=data;shell=data.action==='shell';
+    const preset=shell||rpc?null:resolveBuild(data);
+    interactive=shell||(run&&preset?.os==='native');
     const url=new URL('tinyemu.js',base).href;
     const [{default:factory},bios,kernel,root]=await Promise.all([import(/* @vite-ignore */url),fetchAsset(new URL('bbl64.bin',base).href),fetchAsset(new URL('kernel-riscv64.bin',base).href),fetchAsset(new URL('root.img.gz',base).href,true)]);
     let output='',prompt='',started=false,t0;
@@ -77,14 +94,14 @@ self.onmessage=async({data})=>{
       locateFile:name=>new URL(name,base).href
     });
     const alloc=data=>{const p=instance._malloc(data.length);if(!p)throw Error('Guest memory allocation failed');instance.HEAPU8.set(data,p);return p;};
-    const disk=request(files,path,preset,run,data.artifact);
+    const disk=request(files,path,preset,run,data.artifact,rpc);
     const b=alloc(bios),k=alloc(kernel),r=alloc(root),x=alloc(disk);
     if(instance._cfvm_start(b,bios.length,k,kernel.length,r,root.length,x,disk.length))throw Error('Guest boot failed');instance._free(b);instance._free(k);
     function step(){try{
       instance._cfvm_step();
       if(output){
         // Post one batch per emulator step. A prompt can straddle two batches.
-        self.postMessage({log:output});
+        consoleLog(output);
         if(!started){
           prompt+=output;
           if(prompt.includes('~ # ')){
@@ -108,7 +125,13 @@ self.onmessage=async({data})=>{
       if(!shell&&started){
         const view=new DataView(instance.HEAPU8.buffer,x,HEADER);
         if(view.getUint32(0)===0x43465231){ // CFR1
+          consoleLog('',true);
           const status=view.getUint32(4,true),size=view.getUint32(8,true),exit=view.getUint32(32,true);
+          if(rpc){
+            if(status||!size||size>8*1024*1024)throw Error('Guest CFLSP unavailable');
+            const bytes=instance.HEAPU8.slice(x+HEADER,x+HEADER+size);
+            self.postMessage({bytes},[bytes.buffer]);return;
+          }
           if(!status&&preset.direct){self.postMessage({exit});return;}
           if(status||!size||size>MAX_BYTES)throw Error('Guest build failed (status '+status+', compiler exit '+exit+')');
           const end=x+HEADER+size,bytes=instance.HEAPU8.slice(x+HEADER,end);

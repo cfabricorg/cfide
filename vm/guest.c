@@ -17,6 +17,7 @@
 #define HDR 512
 static int disk;
 static uint32_t analysis_size;
+#define LSP_LIMIT (8u*1024*1024)
 static uint32_t offset=HDR;
 static int read_exact(void *p,size_t n) {
     if(n>(20u*1024*1024+LIMIT)-offset || pread(disk,p,n,offset)!=(ssize_t)n)return -1;
@@ -32,6 +33,8 @@ static int safe_path(char *p) {
 }
 static int parents(char *path){for(char *p=path;*p;p++)if(*p=='/'){*p=0;if(mkdir(path,0700)&&errno!=EEXIST){*p='/';return -1;}*p='/';}return 0;}
 static uint64_t now(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return (uint64_t)t.tv_sec*1000000000+t.tv_nsec;}
+/* The worker switches from build logging to program output at this boundary. */
+static void program_start(void){fputs("\036CFIDE-RUN\037",stdout);fflush(stdout);}
 static int run(char *const a[]){pid_t p=fork();if(!p){execv(a[0],a);_exit(127);}if(p<0)return 255;int status;if(waitpid(p,&status,0)<0)return 255;return WIFEXITED(status)?WEXITSTATUS(status):128+WTERMSIG(status);}
 static uint8_t header[HDR];
 static void put32(unsigned i,uint32_t n){memcpy(header+i,&n,4);}
@@ -91,9 +94,36 @@ static uint32_t analyze(const struct preset *target){
     close(fd);
     return n;
 }
+/* A bounded, read-only language-server session on the editor snapshot.
+ * Nothing in the RPC transport is interpreted as shell commands. */
+static int lsp(void){
+    uint32_t size=get32(4);
+    if(!size||size>LSP_LIMIT||mkdir("/project",0700)||chdir("/project")||
+       read_project(get32(12))||copy_file("/tmp/cflsp-request",size))goto invalid;
+    int in=open("/tmp/cflsp-request",O_RDONLY),out=open("/tmp/cflsp-response",O_CREAT|O_EXCL|O_RDWR,0600);
+    if(in<0||out<0)goto invalid;
+    pid_t pid=fork();
+    if(!pid){
+        struct rlimit max={LSP_LIMIT,LSP_LIMIT};
+        if(setrlimit(RLIMIT_FSIZE,&max)||dup2(in,STDIN_FILENO)<0||dup2(out,STDOUT_FILENO)<0)_exit(1);
+        alarm(30);
+        execl("/usr/bin/cfabric","cfabric","lsp",(char *)NULL);
+        _exit(127);
+    }
+    close(in);
+    int status;
+    struct stat st;
+    if(pid<0||waitpid(pid,&status,0)!=pid||status!=0||fstat(out,&st)||st.st_size<=0||st.st_size>LSP_LIMIT||lseek(out,0,SEEK_SET)<0){close(out);goto invalid;}
+    uint8_t buf[4096];ssize_t n;offset=HDR;
+    while((n=read(out,buf,sizeof buf))>0){if(pwrite(disk,buf,n,offset)!=n){close(out);goto invalid;}offset+=(uint32_t)n;}
+    close(out);if(n<0)goto invalid;
+    finish(0,(uint32_t)st.st_size,0,0,0);return 0;
+invalid: finish(1,0,0,0,0);return 1;
+}
 int main(void){
     disk=open("/dev/vdb",O_RDWR|O_SYNC);if(disk<0){perror("exchange disk");return 1;}
     if(pread(disk,header,HDR,0)!=HDR)return 1;
+    if(!memcmp(header,"CFL1",4))return lsp();
     if(!memcmp(header,"CFS1",4)){
         uint32_t size=get32(4);
         if(size>LIMIT||mkdir("/project",0700)||chdir("/project")||read_project(get32(12))||
@@ -126,6 +156,7 @@ int main(void){
     args[narg++]="-I";args[narg++]=".";
     if(target->out){args[narg++]="-o";args[narg++]=target->out;}
     args[narg++]=source;args[narg]=NULL;
+    if(!target->out)program_start();
     uint64_t start=now();int rc=run(args);uint64_t compile=now()-start,runtime=0;
     if(!target->out){finish(0,0,0,compile,rc);return 0;}
     if(rc){finish(2,0,compile,0,rc);return 1;}
@@ -133,7 +164,7 @@ int main(void){
     if(fd<0||fstat(fd,&st)||st.st_size<=0||st.st_size>LIMIT){if(fd>=0)close(fd);goto invalid;}
     offset=HDR;ssize_t n;while((n=read(fd,buf,sizeof buf))>0){if(pwrite(disk,buf,n,offset)!=n){close(fd);goto invalid;}offset+=(uint32_t)n;}close(fd);if(n<0)goto invalid;
     analysis_size=analyze(target);
-    rc=0;if(run_native){char *app[]={target->out,NULL};start=now();rc=run(app);runtime=now()-start;}
+    rc=0;if(run_native){program_start();char *app[]={target->out,NULL};start=now();rc=run(app);runtime=now()-start;}
     finish(0,(uint32_t)st.st_size,compile,runtime,rc);return 0;
 invalid: finish(1,0,0,0,0);return 1;
 }

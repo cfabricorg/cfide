@@ -99,7 +99,7 @@ Prerequisites on a Linux build host: Node 22+, GNU make, a RISC-V 64-bit Linux c
 
 ```sh
 git clone https://github.com/cfabricorg/cfabric.git /tmp/cfide-cfabric
-git -C /tmp/cfide-cfabric checkout 0788190ef117ae768eb9bd368887d09dfa9b721a
+git -C /tmp/cfide-cfabric checkout 4ee59a44b0f14ac79d575a47ce27f82cc8fc81a1
 git clone https://github.com/fernandotcl/TinyEMU.git /tmp/cfide-tinyemu
 git -C /tmp/cfide-tinyemu checkout 56ba49be40a3d24b65bcb3ec2180f2bdddd7b0c3
 # Activate emsdk 4.0.22 in the shell before running:

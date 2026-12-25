@@ -18,7 +18,7 @@ export function processRun(exe,args,{cwd,signal,timeout=30000}={}) {
     child.on('close',(code,signal)=>{clearTimeout(timer);if(limit)reject(Error('Process time/output limit exceeded'));else resolve({code,signal,output,ms:performance.now()-start});});
   });
 }
-function decodeProject(entries){
+export function decodeProject(entries){
   if(!Array.isArray(entries)||entries.length>1024)throw Error('Invalid project');
   const files=new Map();
   for(const entry of entries){

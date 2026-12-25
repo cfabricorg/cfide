@@ -2,18 +2,20 @@
 # Build optional static RISC-V browser assets from pinned source and upstream image.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-: "${CFABRIC_SRC:?dedicated CFabric checkout at 0788190ef117ae768eb9bd368887d09dfa9b721a}"
+: "${CFABRIC_SRC:?dedicated CFabric checkout at 4ee59a44b0f14ac79d575a47ce27f82cc8fc81a1}"
 : "${TINYEMU_SRC:?TinyEMU checkout at 56ba49be40a3d24b65bcb3ec2180f2bdddd7b0c3}"
 : "${CROSS_CC:?absolute path to an RV64 Linux glibc cross compiler (tested GCC 12.3)}"
 E2FSCK=${E2FSCK:-e2fsck}; RESIZE2FS=${RESIZE2FS:-resize2fs}; DEBUGFS=${DEBUGFS:-debugfs}
 CFABRIC_SRC=$(cd "$CFABRIC_SRC" && pwd); TINYEMU_SRC=$(cd "$TINYEMU_SRC" && pwd)
-[ "$(git -C "$CFABRIC_SRC" rev-parse HEAD)" = 0788190ef117ae768eb9bd368887d09dfa9b721a ]
+[ "$(git -C "$CFABRIC_SRC" rev-parse HEAD)" = 4ee59a44b0f14ac79d575a47ce27f82cc8fc81a1 ]
 [ "$(git -C "$TINYEMU_SRC" rev-parse HEAD)" = 56ba49be40a3d24b65bcb3ec2180f2bdddd7b0c3 ]
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 make -C "$CFABRIC_SRC" -j"${JOBS:-4}" CC="$CROSS_CC" CHECKED_C=0 CF_RT_HTTP=0 LDFLAGS='-static -lm -ldl' cfabric
+make -C "$CFABRIC_SRC" CC="$CROSS_CC" CFPKG_CFLAGS='-Os -Wall -Wextra -std=c99 -Itools/cfpkg -static' cfpkg
 node "$ROOT/vm/targets.mjs" > "$TMP/targets.h"
 "$CROSS_CC" -Os -static -I"$TMP" "$ROOT/vm/guest.c" -o "$TMP/cfide-guest"
 cp "$CFABRIC_SRC/cfabric" "$TMP/cfabric"
+cp "$CFABRIC_SRC/cfpkg" "$TMP/cfpkg"
 # Download the original archive unless a verified local copy is supplied.
 if [ -n "${DISK_ARCHIVE:-}" ]; then cp "$DISK_ARCHIVE" "$TMP/disk.tar.gz"; else curl --fail --location --retry 2 https://bellard.org/tinyemu/diskimage-linux-riscv-2018-09-23.tar.gz -o "$TMP/disk.tar.gz"; fi
 printf '808ecc1b32efdd76103172129b77b46002a616dff2270664207c291e4fde9e14  %s\n' "$TMP/disk.tar.gz" | sha256sum -c -
@@ -32,10 +34,10 @@ if [ -z "${R2_RV64:-}" ]; then
 fi
 test -x "$R2_RV64"
 cp "$R2_RV64" "$TMP/r2"
-size=$((49 + $(wc -c < "$TMP/r2") / 1048576))
+size=$((49 + ($(wc -c < "$TMP/r2") + $(wc -c < "$TMP/cfpkg")) / 1048576 + 2))
 truncate -s "${size}M" "$TMP/root.img"
 "$RESIZE2FS" "$TMP/root.img"
-for bin in cfabric cfide-guest r2; do
+for bin in cfabric cfpkg cfide-guest r2; do
     "$DEBUGFS" -w -R "write $TMP/$bin /usr/bin/$bin" "$TMP/root.img"
     "$DEBUGFS" -R "dump /usr/bin/$bin $TMP/verify-$bin" "$TMP/root.img"
     cmp "$TMP/$bin" "$TMP/verify-$bin"

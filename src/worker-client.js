@@ -7,7 +7,7 @@ export function workerCall(worker, message, signal, timeout=30000,onLog=()=>{},o
     signal?.addEventListener('abort',abort,{once:true});
     const arm=()=>{timer=setTimeout(()=>finish(Error('Operation timed out')),timeout);};
     worker.onmessage=({data})=>{
-      if(data.log!==undefined){onLog(data.log);return;}
+      if(data.log!==undefined){onLog(data.log,data.channel);return;}
       if(data.stdin&&onInput){
         clearTimeout(timer);
         onInput(input=>{arm();worker.postMessage({input});});
