@@ -41,8 +41,21 @@ try {
   assert.match(await page.locator('#analysis').innerText(),/\(module/);
   await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('5050'));
   assert.ok(!(await page.locator('#program-output').innerText()).includes('cf>'));
+  const maximizeOutput=page.locator('[data-maximize=output]');
+  const programRows=await page.locator('#program-output .xterm-rows>div').count();
+  await maximizeOutput.click();
+  await page.waitForFunction(n=>document.querySelectorAll('#program-output .xterm-rows>div').length>n,programRows);
+  assert.match(await page.locator('#program-output').innerText(),/Sum = 5050/);
+  await maximizeOutput.click();
+  await page.waitForFunction(n=>document.querySelectorAll('#program-output .xterm-rows>div').length===n,programRows);
   await page.click('[data-console=build]');assert.match(await page.locator('#build-output').innerText(),/cfabric.*main.c/);
   assert.ok(!(await page.locator('#build-output').innerText()).includes('Sum = 5050'));
+  const buildLog=await page.locator('#build-output').innerText();
+  await maximizeOutput.click();
+  assert.ok(await page.locator('#work').isHidden());
+  assert.equal(await page.locator('#build-output').innerText(),buildLog);
+  await maximizeOutput.click();
+  assert.equal(await page.locator('#build-output').innerText(),buildLog);
   await page.click('[data-console=program]');
   await page.getByRole('button',{name:'Bytes',exact:true}).click();assert.match(await page.locator('#analysis').innerText(),/00 61 73 6d/);
   for(const path of ['examples/sum.ts','examples/sum.py']){

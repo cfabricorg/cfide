@@ -77,6 +77,7 @@ export async function desktopLayout(page){
 export async function touchLayout(browser,url){
   const page=await browser.newPage({viewport:{width:1280,height:800},hasTouch:true});
   try{
+    await page.addInitScript(()=>localStorage.setItem('cfide.auto-build','false'));
     await page.goto(url);await page.locator('.cm-content').waitFor();
     const separator=page.locator('#files-divider'),value=()=>separator.getAttribute('aria-valuenow').then(Number);
     const before=await value(),box=await separator.boundingBox();
