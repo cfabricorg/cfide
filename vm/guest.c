@@ -83,7 +83,10 @@ static uint32_t analyze(const struct preset *target){
     }
     int status;
     uint32_t n=0;
-    if(pid>0&&waitpid(pid,&status,0)==pid&&status==0&&lseek(fd,0,SEEK_SET)==0){
+    struct stat st;
+    // Keep a full-size prefix if optional instruction JSON hit the cap.
+    if(pid>0&&waitpid(pid,&status,0)==pid&&
+            (status==0||(!fstat(fd,&st)&&st.st_size==1048576))&&lseek(fd,0,SEEK_SET)==0){
         uint8_t buf[4096];
         ssize_t len;
         while((len=read(fd,buf,sizeof buf))>0){

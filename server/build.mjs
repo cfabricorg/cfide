@@ -7,15 +7,24 @@ import {validate} from '../src/project.js';
 import {resolveBuild,checkArtifact} from '../src/targets.js';
 import {r2Args,parseR2} from '../src/r2.js';
 const OUTPUT_LIMIT=1024*1024;
-export function processRun(exe,args,{cwd,signal,timeout=30000}={}) {
+export function processRun(exe,args,{cwd,signal,timeout=30000,allowPartial=false}={}) {
   return new Promise((resolve,reject)=>{
     const child=spawn(exe,args,{cwd,stdio:['ignore','pipe','pipe'],windowsHide:true,signal});
-    const start=performance.now();let bytes=0,output='',limit=false;
+    const start=performance.now();let bytes=0,output='',limit=false,partial=false;
     const timer=setTimeout(()=>{limit=true;child.kill('SIGKILL');},timeout);
-    function append(chunk){bytes+=chunk.length;if(bytes>OUTPUT_LIMIT){limit=true;child.kill('SIGKILL');return;}output+=chunk.toString();}
+    function append(chunk){
+      if(limit||partial)return;
+      const left=OUTPUT_LIMIT-bytes;
+      if(chunk.length>left){
+        if(allowPartial){output+=chunk.subarray(0,left).toString();partial=true;}
+        else limit=true;
+        child.kill('SIGKILL');return;
+      }
+      bytes+=chunk.length;output+=chunk.toString();
+    }
     child.stdout.on('data',append);child.stderr.on('data',append);
     child.on('error',e=>{clearTimeout(timer);reject(e);});
-    child.on('close',(code,signal)=>{clearTimeout(timer);if(limit)reject(Error('Process time/output limit exceeded'));else resolve({code,signal,output,ms:performance.now()-start});});
+    child.on('close',(code,signal)=>{clearTimeout(timer);if(limit)reject(Error('Process time/output limit exceeded'));else resolve({code,signal,output,partial,ms:performance.now()-start});});
   });
 }
 export function decodeProject(entries){
@@ -58,8 +67,8 @@ export async function buildProject(request,{cf='cfabric',r2='r2',allowNativeRun=
     const result={name,binary,mode,buildMs:compilation.ms,output:compilation.output};
     if(!text){
       try {
-        const analysis=await processRun(r2,[...r2Args({os,arch,format,name}),out],{cwd:workspace,signal,timeout:10000});
-        if(analysis.code===0)Object.assign(result,parseR2(analysis.output));
+        const analysis=await processRun(r2,[...r2Args({os,arch,format,name}),out],{cwd:workspace,signal,timeout:10000,allowPartial:true});
+        if(analysis.code===0||analysis.partial&&analysis.output.includes('\n__CFIDE_OPS__\n'))Object.assign(result,parseR2(analysis.output));
       } catch(e){if(signal?.aborted)throw e;}
       if(os!=='wasm'&&!result.disassembly)try{
         const asm=await processRun('objdump',['-d',out],{cwd:workspace,signal,timeout:10000});

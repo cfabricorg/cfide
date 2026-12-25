@@ -137,7 +137,8 @@ self.onmessage=async({data})=>{
           const end=x+HEADER+size,bytes=instance.HEAPU8.slice(x+HEADER,end);
           checkArtifact(preset,bytes);
           const length=view.getUint32(36,true);
-          const analysis=length&&length<=1048576?parseR2(decoder.decode(instance.HEAPU8.subarray(end,end+length))):{};
+          const transcript=length&&length<=1048576?decoder.decode(instance.HEAPU8.subarray(end,end+length)):'';
+          const analysis=length<1048576||transcript.includes('\n__CFIDE_OPS__\n')?parseR2(transcript):{};
           self.postMessage({...analysis,bytes,name:preset.os==='native'&&preset.runnable?'program.rv64':preset.name,
             mode:'Emulated RV64 compiler → '+(preset.os==='native'?'RV64 · Linux':preset.arch+' · '+preset.os),guestWallMs:performance.now()-t0,
             guestBuildMs:Number(view.getBigUint64(16,true))/1e6,
