@@ -61,6 +61,7 @@ function showConsole(view){
     $('keys').hidden=!shellWorker||view!=='terminal';
   }
   $('shell').hidden=view!=='terminal';
+  $('program-eof').hidden=view!=='program'||(!stdin&&!guestInput);
   $('return-terminal').hidden=view!=='terminal'||pane!=='r2';
   if(view==='program'&&$('program-output').clientWidth)programFit.fit();
   if(view==='terminal'&&$('terminal').clientWidth)fit.fit();
@@ -138,13 +139,13 @@ function navigateLsp(location){
 function scheduleLsp(){
   stopLsp();
   $('lsp-results').hidden=true;
-  $('lsp-check').disabled=!!job||(!backend&&(!vmAvailable||!!shellWorker))||!lspLanguage(active||'');
+  $('lsp-check').disabled=!!job||(!backend&&!vmAvailable)||!lspLanguage(active||'');
   $('lsp-status').textContent='';
   if(!lspLanguage(active||'')||!backend||job)return;
   lspTimer=setTimeout(()=>{lspTimer=null;analyzeLsp();},700);
 }
 async function analyzeLsp(method){
-  if(job||!lspLanguage(active||'')||(!backend&&(!vmAvailable||shellWorker)))return;
+  if(job||!lspLanguage(active||'')||(!backend&&!vmAvailable))return;
   stopLsp();
   const task=lspTask=new AbortController(),{signal}=task,path=active,state=editor.state;
   if(!backend){
@@ -249,7 +250,7 @@ for(const [path,text] of Object.entries(import.meta.glob('../examples/*',{query:
   samples.set(path.slice(3),encoder.encode(text));
 const choices=[...samples.keys()].map(example).sort((a,b)=>a.label.localeCompare(b.label));
 const featured=new Set(['main.c','examples/sum.ts','examples/sum.py','examples/mandelbrot.c']);
-for(const title of ['Featured','Graphics','Languages','Micro languages']){
+for(const title of ['Featured','Interactive','Graphics','Languages','Micro languages']){
   const group=document.createElement('optgroup');
   group.label=title;
   for(const item of choices.filter(x=>title==='Featured'?featured.has(x.path):!featured.has(x.path)&&x.group===title)){
@@ -267,8 +268,9 @@ function loadExample(path){
     for(let i=2;files.has(name)&&decoder.decode(files.get(name))!==decoder.decode(data);i++)
       name=path.replace(/(\.[^.]+)$/, '-'+i+'$1');
     add([[name,data]]);
-    const fallback=path.endsWith('echo.c')&&!WebAssembly.Suspending&&vmAvailable&&!backend;
-    const {os,arch,format}=fallback?resolveBuild({target:'native'}):example(path).target;
+    const item=example(path);
+    const fallback=item.interactive&&item.target.os==='wasm'&&!WebAssembly.Suspending&&vmAvailable&&!backend;
+    const {os,arch,format}=fallback?resolveBuild({target:'native'}):item.target;
     const choose=(id,value)=>{$(id).value=value;$(id).onchange();};
     choose('target',os);
     choose('arch',arch);
@@ -423,8 +425,8 @@ function renderAnalysis(){
 }
 function showAnalysis(name){
   if(name==='r2'&&shellWorker&&result!==r2Result){
-    if(!confirm('Replace the open Linux shell with r2 on this build? Shell-only changes will be lost.'))return;
-    closeShell();
+    alert('A Linux session is open. Close it explicitly before opening a new artifact in r2. Its files and current program are preserved.');
+    return;
   }
   pane=name;
   renderAnalysis();
@@ -450,10 +452,17 @@ $('download').onclick=()=>{if(result)download(result.name,result.bytes);};
 let guestInput,stdin,inputLine='';
 function readLine(send){
   stdin=send;
-  programTerm.focus();
+  $('program-eof').hidden=consoleView!=='program';
+  if(consoleView==='program')programTerm.focus();
+}
+function sendInput(value){
+  const send=stdin;
+  stdin=null;
+  $('program-eof').hidden=true;
+  send(value);
 }
 function programInput(data){
-  if(data==='\x03'){job.abort();return;}
+  if(data==='\x03'){job?.abort();return;}
   if(data.startsWith('\x1b'))return;
   for(const c of data.replace(/\r\n?/g,'\n')){
     if(c==='\x7f'||c==='\b'){
@@ -462,11 +471,19 @@ function programInput(data){
       inputLine+=c;programTerm.write(c);
     }
   }
-  if(inputLine.includes('\n')||data==='\x04'){
-    stdin(inputLine||null);
-    stdin=null;inputLine='';
+  if(data==='\x04'){
+    const line=inputLine;inputLine='';
+    sendInput(line||null);
+  }else{
+    const end=inputLine.lastIndexOf('\n')+1;
+    if(end){const lines=inputLine.slice(0,end);inputLine=inputLine.slice(end);sendInput(lines);}
   }
 }
+$('program-eof').onclick=()=>{
+  if(stdin)programInput('\x04');
+  else guestInput?.postMessage({input:'\x04'});
+  programTerm.focus();
+};
 function wasm(action,bytes,signal,preferred){return workerCall(new Worker(new URL('./wasm-worker.js',import.meta.url),{type:'module'}),{action,bytes,preferred},signal,30000,programLog,readLine);}
 async function inspectBinary(bytes,name){
   const task=inspection=new AbortController();
@@ -506,7 +523,6 @@ function autoReason(){
   if(!path)return 'Select a source file';
   if(isWasm(files.get(path)))return 'Imported WebAssembly';
   if(preset.direct)return 'Direct mode · use Run';
-  if(shellWorker)return 'Auto-build paused · close Linux shell';
   if(!backend&&lspTask)return 'Auto-build paused · CFLSP analysis';
   if(!backend&&!vmAvailable)return 'Compiler unavailable · prepare toolchain';
   if(!backend&&liveUnavailable)return 'Live guest unavailable · disable Auto-build for manual Build';
@@ -569,7 +585,8 @@ function controls() {
   $('run').disabled=!!job||!data||!canRun;
   $('run').title=canRun?'':t.os==='native'&&t.runnable?'Native execution requires --allow-native-run':'Cross targets are build-only';
   $('stop').disabled=!job;
-  $('shell').disabled=!!job||!vmAvailable;
+  $('shell').disabled=!vmAvailable;
+  $('program-eof').hidden=consoleView!=='program'||(!stdin&&!guestInput);
   const source='./'+(path||'source');
   $('invocation').textContent=wasmFile?'Imported WebAssembly':[
     'cfabric',...t.args,'-I .',...(direct?[]:['-o',t.name]),/\s/.test(source)?JSON.stringify(source):source
@@ -613,7 +630,8 @@ async function guestBuild(context){
   const worker=vmWorker();
   if(run&&preset.os==='native'){
     guestInput=worker;
-    programTerm.focus();
+    $('program-eof').hidden=consoleView!=='program';
+    if(consoleView==='program')programTerm.focus();
   }
   const r=await workerCall(worker,{action:'build',base:vmBase,files:project,path,target,flags,run},context.signal,120000,(t,channel)=>channel==='program'?programTerm.write(t):write(t));
   if(run&&preset.os==='native')programLine('\r\nGuest exit: '+r.exit);
@@ -678,12 +696,8 @@ async function compile(context) {
 }
 async function build(run=false) {
   if(job||!buildPath())return;
-  if(shellWorker){
-    if(!confirm('Close the Linux shell to '+(run?'run':'build')+'? Shell-only changes will be lost. Editor files are saved separately.'))return;
-    closeShell();
-  }
   stopLsp();$('lsp-check').disabled=true;
-  if(command){command='';term.write('\r\n');}
+  if(!shellWorker&&command){command='';term.write('\r\n');}
   if(run)programTerm.reset();
   showPanel('output');showConsole(run?'program':'build');
   const cached=run&&auto.checked&&resultRevision===revision&&isWasm(result?.bytes)?result:null;
@@ -691,7 +705,7 @@ async function build(run=false) {
   const {signal}=controller;
   manualRun=run;
   live.cancel();
-  // Release the reusable guest before manual Run/shell to avoid two large VMs.
+  // Release the reusable build guest before an uncached manual build/run.
   if(!cached)stopLiveGuest();
   controls();
   const context=buildContext(run,false,performance.now(),signal);
@@ -737,13 +751,9 @@ function closeShell(){
 }
 $('shell').onclick=()=>shellWorker?closeShell():startShell();
 function startShell(){
-  if(job)return;
   showConsole('terminal');
   command='';term.writeln('\r\nBooting isolated RISC-V Linux…');
   const worker=shellWorker=vmWorker();
-  // Preserve any pending edit; do not boot or compile in parallel with a shell.
-  if(live.running)live.request();
-  stopLiveGuest();live.wake();
   $('shell').textContent='Close shell';controls();scheduleLsp();
   $('keys').hidden=false;
   if($('keys').clientWidth)term.focus();

@@ -98,7 +98,7 @@ try {
   await page.click('#close-r2');
   await page.click('[data-console=terminal]');
   assert.ok(await page.isVisible('#output #terminal'));
-  await page.getByRole('button',{name:'examples/sum.ts',exact:true}).click();await run(/main\(\) → 5050/);
+  await page.getByRole('button',{name:'examples/sum.ts',exact:true}).click();await run(/Sum = 5050/);
   await page.getByRole('button',{name:'examples/sum.py',exact:true}).click();await run(/Sum = 5050/);
   await page.selectOption('#examples','examples/factorial.pl');
   await run(/720/);
@@ -246,13 +246,23 @@ try {
   await tap('#keyboard');
   await tap('#panels [data-view=work]');
   assert.ok(await phone.isEnabled('#build')&&await phone.isEnabled('#run'));
-  phone.once('dialog',d=>d.dismiss());
-  await tap('#build');
-  assert.equal(await phone.innerText('#shell'),'Close shell');
-  phone.once('dialog',d=>d.accept());
+  // The Linux VM and its history survive a build and run in separate workers.
+  await tap('#panels [data-view=output]');
+  await phone.locator('#terminal .xterm').tap();
+  await phone.keyboard.type('echo preserved > session.txt');
+  await phone.keyboard.press('Enter');
+  await output(/\/project #\s*$/);
+  await tap('#keyboard');
+  await tap('#panels [data-view=work]');
   await tap('#run');
   await phone.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Sum = 5050'),null,{timeout:120000});
-  assert.equal(await phone.innerText('#shell'),'Linux shell');
+  await phone.waitForFunction(()=>!document.querySelector('#run').disabled,null,{timeout:120000});
+  await tap('[data-console=terminal]');
+  assert.equal(await phone.innerText('#shell'),'Close shell');
+  await phone.locator('#terminal .xterm').tap();
+  await phone.keyboard.type('cat session.txt');
+  await phone.keyboard.press('Enter');
+  await output(/\npreserved\s+\/project #/);
   assert.deepEqual(errors,[]);
   console.log('Touch workspace: rotation, keyboard viewport, Linux rows, history, Ctrl+C and vi Escape');
 } finally {await browser.close();await new Promise(ok=>server.close(ok));}

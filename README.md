@@ -20,7 +20,7 @@ In **Terminal → Linux shell**, tap **Ctrl** once and then a letter, for exampl
 
 The inspector retains the last valid artifact and marks it stale until the current snapshot compiles successfully. The **Build** tab in the output panel shows the latest compiler output separately from program output. The inspector reports compiler process time (or emulated guest clock time) and end-to-end wall time, including the debounce, any pending build, VM startup/transfer and inspection. These are measurements, not estimated benchmark timings.
 
-The static deployment currently uses the RV64 Linux compiler in a Web Worker, not a direct Wasm build of CFabric itself. Live builds reuse one guest, with a clean project directory per request; the idle emulator is parked. Direct execution modes require **Run**. Opening the Linux/r2 shell or requesting guest CFLSP analysis pauses Auto-build, and manual Run or turning Auto-build off releases the background guest. If the reusable guest cannot start or times out, the UI explains how to return to manual Build without changing the saved preference. Native compiler builds through the local bridge do not start a guest. Large projects or slow guest analysis can still take time; a new edit supersedes an in-flight build rather than queuing all intermediate snapshots.
+The static deployment currently uses the RV64 Linux compiler in a Web Worker, not a direct Wasm build of CFabric itself. Live builds reuse one guest, with a clean project directory per request; the idle emulator is parked. Direct execution modes require **Run**. Guest CFLSP analysis pauses Auto-build, and an uncached manual Run or turning Auto-build off releases the background build guest. The Linux/r2 shell has its own lifecycle and can remain open during compilation; two guests may require considerable memory on mobile. If the reusable guest cannot start or times out, the UI explains how to return to manual Build without changing the saved preference. Native compiler builds through the local bridge do not start a guest. Large projects or slow guest analysis can still take time; a new edit supersedes an in-flight build rather than queuing all intermediate snapshots.
 
 ## Editor assistance
 
@@ -30,7 +30,7 @@ CodeMirror's current-file suggestions and signature hints remain syntax-based un
 
 ## Examples and terminal I/O
 
-**Files → Examples** has 45 programs covering all 39 frontends in the pinned compiler. The picker preserves edited files and selects the target for each sample. Featured examples include the same sum in C, TypeScript and Python, and Mandelbrot. Selecting a built-in example sets a shareable `#example=` URL; it opens the original bundled sample, not the current private edits. Most use Wasm. Try MiniPerl factorial, Python primes or C echo. The micro languages implement subsets of their namesakes. The picker lists them separately, including MicroForth alongside the separate Typed Forth frontend.
+**Files → Examples** has 49 programs covering all 39 frontends in the pinned compiler. The picker preserves edited files and selects the target for each sample. Featured examples include the same sum in C, TypeScript and Python, and Mandelbrot. Selecting a built-in example sets a shareable `#example=` URL; it opens the original bundled sample, not the current private edits. Most use Wasm. Try MiniPerl factorial, Python primes or C echo. The micro languages implement subsets of their namesakes. The picker lists them separately, including MicroForth alongside the separate Typed Forth frontend.
 
 | Example | Action | Result |
 | --- | --- | --- |
@@ -41,6 +41,8 @@ CodeMirror's current-file suggestions and signature hints remain syntax-based un
 | DYNAMO | Build | RV64 object for a compound interest model |
 | Assembly | Build | ARM64 object computing 6 × 7 |
 | V | Build | Standalone Linux x64 object. No V standard library is bundled. |
+| Lisp | Build | Linux x64 object. The pinned Lisp entry point returns the final expression as its exit status; it is not presented as a conventional executable demo. |
+| Typed Forth | Run | Native guest prints the cube; the pinned frontend only supports its numeric output word on hosted native targets. |
 
 Use the output selector under **RV64 guest** for direct execution, Wren VM or Native Wren objects, and **Other outputs → FPGA** for MicroPython Verilog. On the local bridge, direct execution requires `--allow-native-run`.
 
@@ -58,7 +60,9 @@ In a Wasm program, declare `extern void cf_present(const unsigned char *rgba, in
 
 CFabric compiles ordinary programs. C uses `main`, Python runs top-level statements such as `print(sum_to(100))`, and older function-only examples can still export `run`. A process return value is an exit status. Use `printf` to print the full value.
 
-The Wasm runner handles basic CFabric `printf` formats, `puts`, `putchar` and `write`. Interactive `getchar` and `read` require WebAssembly JavaScript Promise Integration. Open **Output**, type a line and press Enter. Use **RV64 guest** for ordinary Linux stdio, including `fgets(buf, sizeof buf, stdin)`, or if your browser lacks that feature. The local HTTP compiler bridge does not accept interactive input. Python's `input()` is unavailable in the pinned compiler.
+The Wasm runner handles basic CFabric `printf` formats, `puts`, `putchar`, `write` (stdout and stderr share the terminal), and TypeScript scalar/literal `console.log`. It does not implement the full TypeScript CORE runtime.
+
+**Files → Examples → Interactive** offers C `getchar` and `read` (Wasm with JavaScript Promise Integration; switches to RV64 guest if JSPI is unavailable), C `fgets` (RV64), TypeScript `node:fs.readSync` (RV64), and Python `open("/dev/stdin").read()` (RV64). All are compiled by CFabric. The Python sample reads to EOF rather than using unsupported Python `input()`; the TypeScript sample reads a bounded line. Conventional C `fgets` requires the native guest because the pinned Wasm backend cannot lower the external stdio stream pointer. In Output, type a line and press Enter; press Ctrl+D or **EOF** on an empty line to end input, or **Stop** to interrupt execution. The local HTTP compiler bridge does not accept interactive native input.
 
 Use **Files → URL** for HTTPS files and ZIPs up to 16 MiB. The browser sends no credentials. Cross-origin servers must allow CORS. This import runs outside the VM. The guest has no network interface.
 
@@ -101,7 +105,7 @@ The browser VM bundles radare2. **ASM** and **Pseudocode** show UTF-8 `pdf` and 
 
 **Bytes** shows file offsets (always `0x`), not virtual addresses. Select hex or ASCII by click, drag, tap, or the arrow keys (Shift extends); **Extend** lets touch users select a range without interfering with scrolling. Jump to an offset or page through the full file, copy the range as hex, or copy its first offset. Header and executable colors come from the format and r2 metadata, not address heuristics. **Show ASM** highlights overlapping instructions in the selected function when possible. A file mapping is omitted when it cannot be verified; imported files without r2 analysis and unrecognized/raw regions may have no corresponding ASM.
 
-**Linux shell** starts in `/project` with a snapshot of the editor files, including unsaved edits. The latest build is at `/tmp/program`. Try `ls`, `cat main.c`, `cfabric --exe -o demo main.c` and `r2 demo`. Reopen the shell to refresh the snapshot. Changes made inside the guest are temporary. Build and Run ask before closing an open shell.
+**Linux shell** starts in `/project` with a snapshot of the editor files, including unsaved edits. The artifact from when the shell was opened is at `/tmp/program`. Try `ls`, `cat main.c`, `cfabric --exe -o demo main.c` and `r2 demo`. Reopen the shell to refresh the snapshot. Changes made inside the guest are temporary. Build and Run use separate workers and separate Build/Output views without closing or writing into the Linux shell. Switch back to Terminal to continue the same session. Changes are not synchronized automatically.
 
 ## Static browser compiler and Linux shell (optional)
 

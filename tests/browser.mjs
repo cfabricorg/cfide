@@ -94,6 +94,30 @@ try {
   await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Letter?'));
   await page.keyboard.type('A');await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Got A'));
+  await page.waitForFunction(()=>!document.querySelector('#run').disabled);
+  await page.click('#panels [data-view=files]');
+  await page.selectOption('#examples','examples/read.c');
+  await page.click('#run');
+  await page.locator('#program-eof').waitFor({state:'visible'});
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Enter text:'));
+  await page.click('#program-eof');
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('EOF')&&
+    document.querySelector('#program-output').innerText.includes('main() → 0'));
+  await page.waitForFunction(()=>!document.querySelector('#run').disabled);
+  await page.click('#run');
+  await page.locator('#program-eof').waitFor({state:'visible'});
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Enter text:'));
+  await page.keyboard.type('Test');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('You typed: Test'));
+  await page.waitForFunction(()=>!document.querySelector('#run').disabled);
+  await page.click('#run');
+  await page.locator('#program-eof').waitFor({state:'visible'});
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Enter text:'));
+  await page.click('#stop');
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Stopped'));
+  await page.waitForFunction(()=>!document.querySelector('#run').disabled);
+
   await page.click('#panels [data-view=files]');
   const url='https://example.org/hello.pl';
   await page.route(url,r=>r.fulfill({body:'print 123;',headers:{'Access-Control-Allow-Origin':'*'}}));
@@ -129,6 +153,7 @@ try {
   await page.locator('#file-input').setInputFiles([{name:'defs.h',mimeType:'text/plain',
     buffer:Buffer.from('static int triple(int n){return n*3;}\n')},{name:'xref.c',mimeType:'text/plain',
     buffer:Buffer.from('#include "defs.h"\nint main(void){return triple(2);}\n')}]);
+  await page.waitForFunction(()=>document.querySelector('#path').textContent==='defs.h');
   await page.click('#panels [data-view=files]');
   await page.click('#tree [aria-label="xref.c"]');
   await page.waitForFunction(()=>document.querySelector('#lsp-status').textContent.includes('0 diagnostics'));
