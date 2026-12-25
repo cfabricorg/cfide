@@ -51,8 +51,8 @@ if [ -n "${R2_SRC:-}" ]; then
         subprojects/otezip/src/lib/lzfse/LICENSE subprojects/otezip/src/lib/brotli/LICENSE
 fi
 gzip -n -9 -c "$TMP/root.img" > "$OUT/root.img.gz"
-node -e 'const fs=require("node:fs");const [version,commit]=process.argv.slice(1);process.stdout.write(JSON.stringify({version,commit,backend:"rv64-guest"})+"\n")' \
-    "$(cat "$CFABRIC_SRC/VERSION")" "$(git -C "$CFABRIC_SRC" rev-parse HEAD)" > "$OUT/compiler.json"
+node -e 'const [version,commit,binarySha256]=process.argv.slice(1);process.stdout.write(JSON.stringify({version,commit,binarySha256,backend:"rv64-guest"})+"\n")' \
+    "$(cat "$CFABRIC_SRC/VERSION")" "$(git -C "$CFABRIC_SRC" rev-parse HEAD)" "$(sha256sum "$TMP/cfabric" | cut -d' ' -f1)" > "$OUT/compiler.json"
 sh "$ROOT/vm/build-emulator.sh" "$TINYEMU_SRC" "$OUT"
 cp "$CFABRIC_SRC/LICENSE" "$OUT/CFabric-LICENSE.txt"
 tar -czf "$OUT/guest-patches.tar.gz" -C "$IMG" patches

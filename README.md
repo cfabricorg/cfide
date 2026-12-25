@@ -28,6 +28,11 @@ The static deployment currently uses the RV64 Linux compiler in a Web Worker, no
 
 For C and TypeScript, **Analyze** runs the actual CFLSP on a snapshot of the editor project. Diagnostics are displayed in CodeMirror and the footer outline uses compiler symbols. The local bridge calls the installed `cfabric lsp` subcommand after checking that the compiler advertises it (set `CFLSP` to use an explicitly configured standalone server) and checks after a short editing pause. The static site starts a dedicated isolated RV64 guest on demand; no analysis is sent to a remote server. It takes the same guest startup as a build, so it does not boot a VM for every keystroke. **F12** requests a definition and **Shift+F12** lists references. The current server resolves C function definitions and references in one translation unit, including headers; it does not index all files/languages or perform semantic rename. Unsupported or unmapped symbols return no locations. The old spelling-based rename action is removed.
 
+The Build tab also links location-bearing compiler diagnostics to the exact project file and reported line (and column, when supplied). Diagnostics without a path or with an out-of-range position remain plain text; in particular, older C frontend errors in headers may report only `line N`. The IDE does not guess which file that means. The compiler version menu links the guest's pinned build revision and shows the local compiler's actual `--version`; a local executable that does not report a revision has an unknown commit. Direct Wasm execution uses the compiled artifact, not a second compiler.
+
+The Pages workflow hashes the tested distribution and verifies the published files against that manifest after deployment, without rebuilding the toolchain.
+
+
 CodeMirror's current-file suggestions and signature hints remain syntax-based until CFLSP advertises those capabilities. TypeScript analysis checks syntax only; other languages have no CFLSP diagnostics yet. See [CFLSP scope](https://github.com/cfabricorg/cfabric/blob/main/docs/lsp.md).
 
 ## Examples and terminal I/O
