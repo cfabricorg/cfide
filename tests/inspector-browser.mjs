@@ -17,6 +17,7 @@ try{
     const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1280,height:800},hasTouch:mobile,isMobile:mobile,permissions:['clipboard-read','clipboard-write']});
     const page=await context.newPage(),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
+    await page.addInitScript(()=>localStorage.setItem('cfide.auto-build','false'));
     await page.route('**/api/build',r=>r.fulfill({json:response}));
     await page.goto(url);
     await page.waitForFunction(()=>document.querySelector('#backend').textContent.includes('Local compiler'));
@@ -37,11 +38,15 @@ try{
       await cell(24,1).tap();await page.getByRole('button',{name:'Extend',exact:true}).tap();await cell(26).tap();
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     }else{
-      const a=await cell(24).boundingBox(),b=await cell(26).boundingBox();
+      await cell(24).scrollIntoViewIfNeeded();
+      await cell(26).scrollIntoViewIfNeeded();
+      const a=await cell(24).boundingBox();
       await page.mouse.move(a.x+a.width/2,a.y+a.height/2);await page.mouse.down();
+      // The selected-byte status can reflow the toolbar after pointerdown.
+      const b=await cell(26).boundingBox();
       await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:5});await page.mouse.up();
     }
-    assert.equal(await page.locator('.hex-selected').count(),6);
+    assert.equal(await page.locator('.hex-selected').count(),6,`mobile=${mobile}: ${await page.locator('.hex-status').innerText()}`);
     assert.match(await page.locator('.hex-status').innerText(),/2 mapped instruction/);
     await page.getByRole('button',{name:'Copy hex',exact:true}).click();
     assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'41 2a 0b');
