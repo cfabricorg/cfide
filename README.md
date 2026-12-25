@@ -48,6 +48,8 @@ Use **Files → URL** for HTTPS files and ZIPs up to 16 MiB. The browser sends n
 
 ## GitHub Pages and releases
 
+**cf → Download CF IDE .xdc** saves the built app for Webxdc. The Pages package includes the compiler, Linux guest and r2. Your project stays private. Export a separate ZIP for your files. Offline builds require a WebView with module workers, WebAssembly and enough guest memory. External imports and links are hidden in the package.
+
 Only the latest push to `main` updates [GitHub Pages](https://cfabricorg.github.io/cfide/) after both CI jobs pass. A new push cancels older runs for the same branch or pull request. Different branches, pull requests and release tags run independently. Pull requests and branches other than `main` only run tests.
 
 To publish a downloadable [release](https://github.com/cfabricorg/cfide/releases), push a numeric `MAJOR.MINOR.PATCH` tag, for example `git push origin 0.1.1` after creating it with `git tag 0.1.1`. The tag builds and tests its own archive without changing the live site.

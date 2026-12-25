@@ -358,6 +358,7 @@ async function inspectBinary(bytes,name){
   finally{if(inspection===task)inspection=null;}
 }
 async function discover(){
+  if(import.meta.env.DEV)$('xdc').hidden=true;
   try {
     const r=await fetch(new URL('tinyemu.js',vmBase),{method:'HEAD'});
     vmAvailable=r.ok&&/javascript/.test(r.headers.get('content-type')||'');
@@ -368,7 +369,7 @@ async function discover(){
       $('target').querySelector('[value=native]').textContent='RV64 guest';
     }
   } catch {/* optional guest */}
-  if(location.hostname!=='127.0.0.1')return;
+  if(document.documentElement.hasAttribute('data-webxdc')||location.hostname!=='127.0.0.1')return;
   try{const response=await fetch('./api/session',{cache:'no-store'});if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))return;const info=await response.json();if(typeof info.token!=='string')return;backend=info;$('backend').textContent='Local compiler · '+info.version;$('target').querySelector('[value=native]').textContent='Native';}catch{/* static deployment */}}
 function toBase64(bytes){let text='';for(let i=0;i<bytes.length;i+=32768)text+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(text);}
 function fromBase64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0));}

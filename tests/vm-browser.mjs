@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {unzipSync} from 'fflate';
 import {chromium} from 'playwright';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
@@ -6,14 +7,15 @@ import {resolve,extname} from 'node:path';
 const root=resolve('dist');
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.wasm':'application/wasm','.css':'text/css'};
 const base='/cfide/';
-let encoded=false;
+let app;
 const server=createServer(async(req,res)=>{
   try {
     if(!req.url.startsWith(base))throw Error();
     const path=resolve(root,req.url.slice(base.length)||'index.html');
     if(!path.startsWith(root+'/'))throw Error();
-    const bytes=await readFile(path);
-    if(encoded&&path.endsWith('.gz'))res.setHeader('Content-Encoding','gzip');
+    const bytes=app?app[path.slice(root.length+1)]:await readFile(path);
+    if(!bytes)throw Error();
+    if(app&&path.endsWith('.gz'))res.setHeader('Content-Encoding','gzip');
     res.writeHead(200,{'Content-Type':types[extname(path)]||'application/octet-stream'});
     res.end(req.method==='HEAD'?undefined:bytes);
   } catch {res.writeHead(404);res.end();}
@@ -113,10 +115,13 @@ try {
   await page.click('#png');
   assert.equal((await png).suggestedFilename(),'frame.png');
   console.log('Static browser smoke: C/TS/Python → Wasm, native RV64 execution, real Unix shell');
-  encoded=true; // Exercise the HTTP-decoded guest image as served by Vite.
+  // Serve the phone entirely from the Webxdc archive, with HTTP gzip decoding.
+  app=unzipSync(await readFile(resolve(root,'cfide.xdc')));
+  assert.ok(app['manifest.toml']&&!app['cfide.xdc']);
   const phone=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
   phone.on('pageerror',e=>errors.push(e.message));
   await phone.goto(page.url());
+  assert.ok(await phone.locator('html[data-webxdc]').count());
   const tap=selector=>phone.locator(selector).tap();
   const output=pattern=>phone.waitForFunction(source=>new RegExp(source).test(document.querySelector('#terminal').innerText),pattern.source);
   await phone.locator('#editor .cm-content').waitFor();

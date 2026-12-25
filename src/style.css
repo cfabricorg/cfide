@@ -129,3 +129,4 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .instruction .string{color:var(--green)}
 .instruction .ref{color:var(--blue)}
 @media(max-width:480px){#analysis.listing{font-size:12px}#inspect nav{gap:1px;font-size:13px}}
+[data-webxdc] :is(#url,#menu a){display:none}

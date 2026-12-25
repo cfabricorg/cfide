@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build --base=./",
+    "postbuild": "node scripts/webxdc.mjs",
     "test": "node --test tests/*.test.mjs",
     "start": "node server/main.mjs"
   },
