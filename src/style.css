@@ -195,3 +195,10 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 #output .panel-title,#console-tabs,#output .panel-title>div:last-child{flex-wrap:wrap}
 #output .panel-title>div:last-child{display:flex;align-items:center;gap:.3rem}
 #lsp-tools select{min-width:0}
+#build-diagnostics{flex:0 1 auto;max-height:35%;overflow:auto;padding:3px 6px;border-bottom:1px solid var(--line)}
+#build-diagnostics button{display:block;width:100%;text-align:left;overflow-wrap:anywhere;font:12px/1.3 ui-monospace,monospace;color:#ffc8ae;margin:2px 0}
+
+#menu #compiler-about{display:block;min-height:0;overflow-wrap:anywhere}
+#compiler-about summary{cursor:pointer;padding:6px 0}
+#compiler-about p{font-size:.78rem;margin:.5em 0;color:var(--muted)}
+[data-webxdc] #compiler-about a{display:inline}

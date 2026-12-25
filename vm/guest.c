@@ -156,6 +156,7 @@ int main(int argc,char **argv){
     if(strlen(path)!=path_len||!safe_path(path)){finish(1,0,0,0,0);return 1;}
     uint8_t buf[4096];
     if(read_project(count))goto invalid;
+    printf("CFIDE workspace: %s\n",dir);fflush(stdout);
     char source[245];snprintf(source,sizeof source,"./%s",path);
     char *args[10+sizeof flags/sizeof *flags];
     size_t narg=0;

@@ -8,6 +8,7 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 E2FSCK=${E2FSCK:-e2fsck}; RESIZE2FS=${RESIZE2FS:-resize2fs}; DEBUGFS=${DEBUGFS:-debugfs}
 CFABRIC_SRC=$(cd "$CFABRIC_SRC" && pwd); TINYEMU_SRC=$(cd "$TINYEMU_SRC" && pwd)
 [ "$(git -C "$CFABRIC_SRC" rev-parse HEAD)" = 87feaaa068337b3fcd4df162cc7d722afb5099b3 ]
+git -C "$CFABRIC_SRC" diff --quiet HEAD --
 [ "$(git -C "$TINYEMU_SRC" rev-parse HEAD)" = 56ba49be40a3d24b65bcb3ec2180f2bdddd7b0c3 ]
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 make -C "$CFABRIC_SRC" -j"${JOBS:-4}" CC="$CROSS_CC" CHECKED_C=0 CF_RT_HTTP=0 LDFLAGS='-static -lm -ldl' cfabric
@@ -50,6 +51,8 @@ if [ -n "${R2_SRC:-}" ]; then
         subprojects/otezip/src/lib/lzfse/LICENSE subprojects/otezip/src/lib/brotli/LICENSE
 fi
 gzip -n -9 -c "$TMP/root.img" > "$OUT/root.img.gz"
+node -e 'const fs=require("node:fs");const [version,commit]=process.argv.slice(1);process.stdout.write(JSON.stringify({version,commit,backend:"rv64-guest"})+"\n")' \
+    "$(cat "$CFABRIC_SRC/VERSION")" "$(git -C "$CFABRIC_SRC" rev-parse HEAD)" > "$OUT/compiler.json"
 sh "$ROOT/vm/build-emulator.sh" "$TINYEMU_SRC" "$OUT"
 cp "$CFABRIC_SRC/LICENSE" "$OUT/CFabric-LICENSE.txt"
 tar -czf "$OUT/guest-patches.tar.gz" -C "$IMG" patches

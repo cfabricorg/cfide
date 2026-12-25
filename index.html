@@ -15,6 +15,7 @@
     <label>Vi mode <input id="vi" type="checkbox"></label>
     <label>Auto-build <input id="auto-build" type="checkbox" checked></label>
     <button id="reset-layout" class="desktop-control">Reset desktop layout</button>
+    <details id="compiler-about"><summary>Compiler version</summary><p id="compiler-local"></p><p id="compiler-guest"></p><p>Direct Wasm runs the compiled program, not a separate compiler.</p></details>
     <button id="export">Export project ZIP</button>
     <a id="xdc" href="./cfide.xdc" download>Download CF IDE .xdc</a>
     <a href="https://github.com/cfabricorg/cfabric" target="_blank" rel="noopener">CFabric compiler ↗</a>
@@ -83,6 +84,7 @@
   <section id="output">
     <div class="panel-title"><div id="console-tabs" role="group" aria-label="Output views"><button data-console="program">Output</button><button data-console="build">Build</button><button data-console="terminal" class="selected">Terminal</button></div><div><button id="shell" disabled>Linux shell</button> <button id="program-eof" hidden title="End of input (Ctrl+D)">EOF</button> <button id="clear">Clear</button> <button class="maximize" data-maximize="output" aria-label="Maximize bottom panel" aria-pressed="false">⛶</button></div></div>
     <div id="program-output" hidden aria-label="Program output"></div>
+    <div id="build-diagnostics" aria-label="Compiler diagnostics" hidden></div>
     <pre id="build-output" hidden aria-label="Build log"></pre>
     <button id="return-terminal" hidden>Show r2 terminal here</button>
     <div id="terminal"></div>

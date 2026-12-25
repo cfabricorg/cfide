@@ -20,6 +20,7 @@ import {example} from './examples.js';
 import {compilerControls} from './controls.js';
 import {workerCall} from './worker-client.js';
 import {autoBuild} from './auto-build.js';
+import {compilerDiagnostics} from './diagnostics.js';
 const $=id=>document.getElementById(id);
 let files=defaultFiles(), tabs=['main.c'], active='main.c', db, result, pane='code', job, backend, vmAvailable=false, shellWorker, timer, command='';
 const selection=compilerControls(()=>isWasm(files.get(active))?controls():invalidate());
@@ -55,6 +56,7 @@ function showConsole(view){
   consoleView=view;
   for(const button of document.querySelectorAll('[data-console]'))button.classList.toggle('selected',button.dataset.console===view);
   $('program-output').hidden=view!=='program';$('build-output').hidden=view!=='build';
+  $('build-diagnostics').hidden=view!=='build'||!$('build-diagnostics').childElementCount;
   if($('terminal').parentElement===$('output')){
     $('terminal').hidden=view!=='terminal';
     $('keys').hidden=!shellWorker||view!=='terminal';
@@ -66,6 +68,28 @@ function showConsole(view){
   if(view==='terminal')fitTerminal();
 }
 for(const button of document.querySelectorAll('[data-console]'))button.onclick=()=>showConsole(button.dataset.console);
+function showBuildDiagnostics(diagnostics,project){
+  const list=$('build-diagnostics');list.replaceChildren();
+  for(const d of diagnostics){
+    const where=d.path+':'+d.line+(d.column===null?'':':'+d.column);
+    list.append(button(where+' — '+d.message,()=>{
+      const current=snapshot().get(d.path);
+      if(!current||current!==project.get(d.path)){list.replaceChildren();list.hidden=true;return;}
+      selectFile(d.path);showPanel('work');
+      const doc=editor.state.doc;
+      if(d.line<1||d.line>doc.lines)return;
+      const line=doc.line(d.line);
+      if(d.column!==null&&d.column>line.length+1)return;
+      const anchor=d.column===null?line.from:line.from+d.column-1;
+      editor.dispatch({selection:{anchor,head:d.column===null?line.to:anchor},scrollIntoView:true});editor.focus();
+    }));
+  }
+  list.hidden=consoleView!=='build'||!list.childElementCount;
+}
+function guestDiagnostics(output,project){
+  const root=output.match(/(?:^|\n)CFIDE workspace: (\/tmp\/cfide-[A-Za-z0-9]{6})\s*(?:\n|$)/)?.[1];
+  return compilerDiagnostics(output,project,root);
+}
 function buildLog(text){
   const el=$('build-output');el.textContent=(el.textContent+cleanText(text)).slice(-1024*1024);el.scrollTop=el.scrollHeight;
 }
@@ -155,7 +179,7 @@ function lspOffset(doc,pos){
   if(!pos||!Number.isInteger(pos.line)||pos.line<0||pos.line>=doc.lines)return null;
   const line=doc.line(pos.line+1);
   if(!Number.isInteger(pos.character)||pos.character<0)return null;
-  return line.from+Math.min(line.length,pos.character);
+  return pos.character<=line.length?line.from+pos.character:null;
 }
 function navigateLsp(location){
   if(!files.has(location.path))return;
@@ -533,6 +557,27 @@ async function discover(){
   } catch {/* optional guest */}
   if(document.documentElement.hasAttribute('data-webxdc')||location.hostname!=='127.0.0.1')return;
   try{const response=await fetch('./api/session',{cache:'no-store'});if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))return;const info=await response.json();if(typeof info.token!=='string')return;backend=info;$('backend').textContent='Local compiler · '+info.version;$('target').querySelector('[value=native]').textContent='Native';}catch{/* static deployment */}}
+const about=$('compiler-about');
+let guestIdentity;
+about.addEventListener('toggle',async()=>{
+  if(!about.open)return;
+  $('compiler-local').textContent=backend?'Local compiler: '+backend.version+' · commit not reported by executable':'Local compiler: not connected';
+  const guest=$('compiler-guest');guest.replaceChildren();
+  if(!vmAvailable){guest.textContent='RV64 guest: unavailable';return;}
+  guest.textContent='RV64 guest: loading build identity…';
+  try{
+    if(!guestIdentity){
+      const response=await fetch(new URL('compiler.json',vmBase));
+      if(!response.ok)throw Error('Missing build identity');
+      const info=await response.json();
+      if(typeof info.version!=='string'||!/^[a-f0-9]{40}$/.test(info.commit))throw Error('Invalid build identity');
+      guestIdentity=info;
+    }
+    const a=document.createElement('a');a.textContent=guestIdentity.commit;
+    a.href='https://github.com/cfabricorg/cfabric/commit/'+guestIdentity.commit;a.target='_blank';a.rel='noopener';
+    guest.replaceChildren('RV64 guest: '+guestIdentity.version+' · ',a);
+  }catch{guest.textContent='RV64 guest: version / commit unavailable';}
+});
 function toBase64(bytes){let text='';for(let i=0;i<bytes.length;i+=32768)text+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(text);}
 function fromBase64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0));}
 // Keep a translation unit selected when visiting a header or another project
@@ -584,17 +629,19 @@ const live=autoBuild({
   changed:updateBuildStatus,
   async build(at){
     const context=buildContext(false,true,at);
-    try{return {value:await compile(context),output:context.output};}
-    catch(e){throw Object.assign(e,{output:context.output});}
+    try{return {value:await compile(context),context};}
+    catch(e){throw Object.assign(e,{context});}
   },
-  complete({value,output}){
-    buildError='';diagnostics(output);
+  complete({value,context}){
+    buildError='';diagnostics(context.output);publishDiagnostics(context);
     if(value)setResult(value);
   },
   failed(error){
     buildError=error.message;
     if(error.liveUnavailable)liveUnavailable=true;
-    diagnostics((error.output?error.output+'\n':'')+error.message);
+    const context=error.context;
+    diagnostics((context?.output?context.output+'\n':'')+error.message);
+    if(context)publishDiagnostics(context,error);
   }
 });
 function controls() {
@@ -619,11 +666,16 @@ function controls() {
   ].join(' ');
   updateBuildStatus();
 }
+function publishDiagnostics(context,error){
+  const {project,preset,output}=context;
+  const list=context.diagnostics??(!backend&&!preset.direct&&(!error||/Guest build failed \(status 2,/.test(error.message))?guestDiagnostics(output,project):[]);
+  showBuildDiagnostics(list,project);
+}
 function invalidate() {
   revision++;
   job?.abort();
   inspection?.abort();
-  buildError='';diagnostics('');
+  buildError='';diagnostics('');showBuildDiagnostics([],files);
   live.request();
   controls();
 }
@@ -693,6 +745,7 @@ async function compile(context) {
         body:JSON.stringify({path,target,flags,run,files:[...project].map(([p,b])=>[p,toBase64(b)])}),signal});
       const info=await response.json();
       if(info.output)write(info.output+'\n');
+      context.diagnostics=info.diagnostics||[];
       if(!response.ok)throw Error(info.error||'Build failed');
       if(info.buildMs!=null)write('\nBuild: '+info.buildMs.toFixed(2)+' ms\n');
       if(run&&info.programOutput)programLog(info.programOutput);
@@ -736,7 +789,7 @@ async function build(run=false) {
   controls();
   const context=buildContext(run,false,performance.now(),signal);
   context.cached=cached;
-  if(!cached)diagnostics('');
+  if(!cached){diagnostics('');showBuildDiagnostics([],files);}
   try{
     // Do not race the single-request HTTP compiler with a superseded auto-build.
     await live.drain();
@@ -744,13 +797,13 @@ async function build(run=false) {
     if(run&&$('run').title)throw Error($('run').title);
     const r=await compile(context);
     if(signal.aborted||version!==revision)return;
-    buildError='';if(!cached)diagnostics(context.output);
+    buildError='';if(!cached){diagnostics(context.output);publishDiagnostics(context);}
     if(r){
       setResult(r);buildLog(`${r.bytes.length} bytes · ${r.mode}\n`);
       if((!run||r.frame)&&document.body.dataset.view==='output')showPanel('inspect');
     }
   }catch(e){
-    if(!signal.aborted&&version===revision){buildError=e.message;diagnostics(context.output+'\n'+e.message);}
+    if(!signal.aborted&&version===revision){buildError=e.message;diagnostics(context.output+'\n'+e.message);publishDiagnostics(context,e);showConsole('build');}
     if(run)programLine(signal.aborted?'Stopped':'Build failed — see Build');
   }finally{
     guestInput=stdin=null;inputLine='';job=null;
@@ -762,7 +815,7 @@ $('run').onclick=()=>build(true);
 $('stop').onclick=()=>job?.abort();
 $('clear').onclick=()=>{
   if(consoleView==='program'){programTerm.clear();return;}
-  if(consoleView==='build'){$('build-output').textContent='';return;}
+  if(consoleView==='build'){$('build-output').textContent='';showBuildDiagnostics([],files);return;}
   term.clear();
   if(!shellWorker&&!job){command='';term.write('\r\x1b[2Kcf> ');}
 };

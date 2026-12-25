@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os';
 import {join, dirname} from 'node:path';
 import {performance} from 'node:perf_hooks';
 import {validate,isSource} from '../src/project.js';
+import {compilerDiagnostics} from '../src/diagnostics.js';
 import {resolveBuild,checkArtifact} from '../src/targets.js';
 import {r2Args,parseR2} from '../src/r2.js';
 const OUTPUT_LIMIT=1024*1024;
@@ -56,7 +57,8 @@ export async function buildProject(request,{cf='cfabric',r2='r2',allowNativeRun=
     const name=os==='native'&&format==='Executable'&&process.platform==='win32'?'program.exe':filename;
     const out=join(dir,name);
     const compilation=await processRun(cf,[...args,'-I',workspace,'-o',out,source],{cwd:workspace,signal});
-    if(compilation.code!==0)throw Object.assign(Error('Compilation failed'),{output:compilation.output});
+    const diagnostics=compilerDiagnostics(compilation.output,files,workspace);
+    if(compilation.code!==0)throw Object.assign(Error('Compilation failed'),{output:compilation.output,diagnostics});
     const {size}=await stat(out);
     if(!size)throw Error('Compiler produced an empty file');
     if(size>16*1024*1024)throw Error('Generated file exceeds 16 MiB');
@@ -64,7 +66,7 @@ export async function buildProject(request,{cf='cfabric',r2='r2',allowNativeRun=
     checkArtifact({arch,name},bytes);
     const binary=bytes.toString('base64');
     const mode=os==='wasm'?'Native compiler → Wasm':os==='native'?'Native compiler / host':arch+' · '+os+' · '+format;
-    const result={name,binary,mode,buildMs:compilation.ms,output:compilation.output};
+    const result={name,binary,mode,buildMs:compilation.ms,output:compilation.output,diagnostics};
     if(!text){
       try {
         const analysis=await processRun(r2,[...r2Args({os,arch,format,name}),out],{cwd:workspace,signal,timeout:10000,allowPartial:true});

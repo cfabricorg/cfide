@@ -24,7 +24,7 @@ export async function start({port=0,cf=process.env.CFABRIC||'cfabric',allowNativ
       if(lsp?lspBusy:busy)return json(409,{error:'Compiler busy'});
       if(lsp)lspBusy=true;else busy=true;
       const controller=new AbortController();res.once('close',()=>controller.abort());
-      try{let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>MAX_REQUEST){json(413,{error:'Request too large'});return;}chunks.push(chunk);}const result=await (lsp?analyzeProject:buildProject)(JSON.parse(Buffer.concat(chunks).toString()),{cf,allowNativeRun,signal:controller.signal});json(200,result);}catch(e){if(!res.destroyed)json(400,{error:e.message,output:e.output});}finally{if(lsp)lspBusy=false;else busy=false;}return;
+      try{let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>MAX_REQUEST){json(413,{error:'Request too large'});return;}chunks.push(chunk);}const result=await (lsp?analyzeProject:buildProject)(JSON.parse(Buffer.concat(chunks).toString()),{cf,allowNativeRun,signal:controller.signal});json(200,result);}catch(e){if(!res.destroyed)json(400,{error:e.message,output:e.output,diagnostics:e.diagnostics});}finally{if(lsp)lspBusy=false;else busy=false;}return;
     }
     if(!['GET','HEAD'].includes(req.method))return json(405,{error:'Method not allowed'});
     try{const path=resolve(root,'.'+decodeURIComponent(url.pathname==='/'?'/index.html':url.pathname));if(!path.startsWith(root.endsWith(sep)?root:root+sep)||!(await stat(path)).isFile())throw Error('Not found');res.writeHead(200,{'Content-Type':types[extname(path)]||'application/octet-stream'});res.end(req.method==='HEAD'?undefined:await readFile(path));}catch{return json(404,{error:'Not found; run npm run build first'});}
