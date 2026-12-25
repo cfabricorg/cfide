@@ -3,7 +3,7 @@ import {mkdtemp, mkdir, writeFile, readFile, rm, stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join, dirname} from 'node:path';
 import {performance} from 'node:perf_hooks';
-import {validate} from '../src/project.js';
+import {validate,isSource} from '../src/project.js';
 import {resolveBuild,checkArtifact} from '../src/targets.js';
 import {r2Args,parseR2} from '../src/r2.js';
 const OUTPUT_LIMIT=1024*1024;
@@ -40,7 +40,7 @@ export async function buildProject(request,{cf='cfabric',r2='r2',allowNativeRun=
   const {path,run}=request;
   const {os,arch,format,name:filename,args,text,direct}=resolveBuild(request);
   const files=decodeProject(request.files);
-  if(!files.has(path)||! /\.(c|h|fab|ts|py|v|vala|rs|zig|s|tforth|forth|lisp|swift|hc|holyc|pl|pm|go|js|lua|java|cpp|cc|cxx|php|bas|jl|r|f90|f|pas|cs|nim|m|chpl|odin|d|adb|ads|mojo|wren|fs|fth|4th|dyn|dynamo|i)$/i.test(path))throw Error('Select a supported source file');
+  if(!files.has(path)||!isSource(path))throw Error('Select a supported source file');
   if(arch==='n64'&&!files.has('ipl3.z64'))throw Error('N64 requires ipl3.z64 in the project root');
   if(direct&&!run)throw Error('Direct mode requires Run');
   if(run&&os==='native'&&!allowNativeRun)throw Error('Native execution disabled; restart with --allow-native-run for trusted code');

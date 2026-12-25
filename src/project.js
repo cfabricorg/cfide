@@ -32,6 +32,9 @@ export function unpack(bytes) {
   return validate(new Map(Object.entries(files)));
 }
 export function pack(files) { return zipSync(Object.fromEntries(validate(files)), {level: 6}); }
+export function isSource(path) {
+  return /\.(c|h|fab|ts|py|v|vala|rs|zig|s|tforth|forth|lisp|swift|hc|holyc|pl|pm|go|js|lua|java|cpp|cc|cxx|php|bas|jl|r|f90|f|pas|cs|nim|m|chpl|odin|d|adb|ads|mojo|wren|fs|fth|4th|dyn|dynamo|i)$/i.test(path||'');
+}
 export function isText(path, bytes) {
   if (/\.(wasm|elf|exe|o|a|png|jpg|gif|zip|bin|so|dll)$/i.test(path)) return false;
   try { return !new TextDecoder('utf-8', {fatal:true}).decode(bytes).includes('\0'); } catch { return false; }

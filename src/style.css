@@ -156,3 +156,9 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .hex-cell.hex-selected{background:#b4ddf7;color:#102637;outline:1px solid #e0f3ff}
 #analysis.hex-view:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 #view-options{flex-wrap:wrap}
+
+#build-status{font-size:.78rem;color:var(--muted);padding:.35rem .6rem;border-bottom:1px solid var(--line);flex-shrink:0}
+#build-status[data-stale=true]{color:#f4c38d}
+
+#build-indicator{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#build-indicator[data-stale=true]{color:#f4c38d}

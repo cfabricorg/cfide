@@ -12,17 +12,19 @@ import {FitAddon} from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import './style.css';
 import {showPanel,shellKeys,scrollback} from './mobile.js';
-import {MAX_BYTES, MAX_FILES, validPath, validate, unpack, pack, isText, defaultFiles, database, restore, save, encoder, decoder} from './project.js';
+import {MAX_BYTES, MAX_FILES, validPath, validate, unpack, pack, isText, isSource, defaultFiles, database, restore, save, encoder, decoder} from './project.js';
 import {inspector} from './inspector.js';
 import {hex,isWasm} from './binary.js';
 import {resolveBuild} from './targets.js';
 import {example} from './examples.js';
 import {compilerControls} from './controls.js';
 import {workerCall} from './worker-client.js';
+import {autoBuild} from './auto-build.js';
 const $=id=>document.getElementById(id);
 let files=defaultFiles(), tabs=['main.c'], active='main.c', db, result, pane='code', job, backend, vmAvailable=false, shellWorker, timer, command='';
 const selection=compilerControls(()=>isWasm(files.get(active))?controls():invalidate());
-let inspection,r2Result,dirty=false,lspTask,lspTimer;
+let inspection,r2Result,dirty=false,lspTask,lspTimer,entry='main.c',revision=0,resultRevision=-1,ready=false,buildError='',manualRun=false;
+let liveWorker,liveController,liveUnavailable=false;
 const vmBase=new URL('./toolchain/',document.baseURI).href;
 function vmWorker(){return new Worker(new URL('./vm-worker.js',import.meta.url),{type:'module'});}
 function setting(id,fallback,apply){
@@ -108,11 +110,18 @@ const theme=EditorView.theme({'&':{backgroundColor:'#171e22',color:'#e4ecec'},'.
 const editor=new EditorView({parent:$('editor')});
 const keys=new Compartment();
 const vi=setting('vi',false,()=>editor.dispatch({effects:keys.reconfigure(vi.checked?vim():[])}));
+const auto=setting('auto-build',true,()=>{
+  if(auto.checked){liveUnavailable=false;if(resultRevision!==revision||buildError)live.request();}
+  else{live.cancel();stopLiveGuest();}
+  controls();
+});
 Vim.defineEx('write','w',flushSave);
 function button(text, fn, label){const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(label)b.setAttribute('aria-label',label);return b;}
 function stopLsp(){
   clearTimeout(lspTimer);lspTimer=null;
-  lspTask?.abort();lspTask=null;
+  const task=lspTask;
+  task?.abort();lspTask=null;
+  if(task&&!backend)live.wake();
 }
 function lspOffset(doc,pos){
   if(!pos||!Number.isInteger(pos.line)||pos.line<0||pos.line>=doc.lines)return null;
@@ -138,6 +147,10 @@ async function analyzeLsp(method){
   if(job||!lspLanguage(active||'')||(!backend&&(!vmAvailable||shellWorker)))return;
   stopLsp();
   const task=lspTask=new AbortController(),{signal}=task,path=active,state=editor.state;
+  if(!backend){
+    if(live.running)live.request();
+    stopLiveGuest();live.wake();
+  }
   const text=state.doc.toString(),line=state.doc.lineAt(state.selection.main.head);
   const position=method?{line:line.number-1,character:state.selection.main.head-line.from}:undefined;
   $('lsp-status').textContent='CFLSP…';$('lsp-results').hidden=true;$('lsp-check').disabled=true;
@@ -168,7 +181,7 @@ async function analyzeLsp(method){
     list.hidden=!locations.length;
     list.onchange=()=>{if(list.value!=='')navigateLsp(locations[Number(list.value)]);list.value='';};
   }catch(error){if(!signal.aborted)$('lsp-status').textContent='CFLSP: '+error.message;}
-  finally{if(lspTask===task){lspTask=null;$('lsp-check').disabled=!!job||!lspLanguage(active||'');}}
+  finally{if(lspTask===task){lspTask=null;$('lsp-check').disabled=!!job||!lspLanguage(active||'');live.wake();}}
 }
 $('lsp-check').onclick=()=>analyzeLsp();
 function selectFile(path){
@@ -177,12 +190,14 @@ function selectFile(path){
 }
 function renderTree(){const root=$('tree');root.replaceChildren();let folders=[];for(const path of [...files.keys()].sort()){const parts=path.split('/'),dirs=parts.slice(0,-1);let i=0;while(i<dirs.length&&dirs[i]===folders[i])i++;for(;i<dirs.length;i++){const f=document.createElement('div');f.className='folder';f.style.paddingLeft=(i*12+6)+'px';f.textContent='▾ '+dirs[i];root.append(f);}folders=dirs;const row=document.createElement('div');row.className='file-row'+(path===active?' active':'');row.style.paddingLeft=dirs.length*12+'px';row.append(button(parts.at(-1),()=>selectFile(path),path),button('×',()=>{if(confirm('Delete '+path+'?')){files.delete(path);invalidate();close(path);}},'Delete '+path));root.append(row);}}
 function renderTabs(){const root=$('tabs');root.replaceChildren();for(const path of tabs){const item=document.createElement('div');item.className='tab'+(active===path?' selected':'');item.append(button(path.split('/').at(-1),()=>selectFile(path),path),button('×',()=>close(path),'Close '+path));root.append(item);}}
-function open(path){
+function open(path,changed=false){
+  const before=buildPath();
   const data=snapshot().get(path);
   if(!data)return;
   active=path;
   stopLsp();
-  invalidate();
+  if(isSource(path)&&!/\.(h|ads)$/i.test(path))entry=path;
+  if(changed||before!==buildPath()||isWasm(data))invalidate();
   if(!tabs.includes(path))tabs.push(path);
   const text=isText(path,data);
   $('path').textContent=path;
@@ -196,7 +211,7 @@ function open(path){
       EditorView.updateListener.of(u=>{
         if(!u.docChanged)return;
         dirty=true;
-        if(job||result)invalidate();
+        invalidate();
         scheduleSave();
         scheduleLsp();
       })
@@ -206,7 +221,7 @@ function open(path){
     setResult({bytes:data,name:path,mode:'Imported binary'});
     if(isWasm(data))inspectBinary(data,path);
   }
-  renderTabs();renderTree();scheduleSave();scheduleLsp();
+  renderTabs();renderTree();scheduleSave();controls();scheduleLsp();
 }
 function close(path){
   tabs=tabs.filter(p=>p!==path);
@@ -225,7 +240,7 @@ function add(entries){
   if(!entries.length)return;
   files=validate(new Map([...snapshot(),...entries]));
   $('file-status').textContent='';
-  open(entries[0][0]);
+  open(entries[0][0],true);
   showPanel('work');
 }
 // The picker also serves saved projects. Never replace an edited example.
@@ -325,6 +340,8 @@ for(const type of ['dragenter','dragover'])$('files').addEventListener(type,e=>{
 $('toggle-files').onclick=()=>{const hidden=document.querySelector('main').classList.toggle('files-hidden');$('toggle-files').setAttribute('aria-expanded',String(!hidden));};
 function setResult(value){
   result=value;
+  if(value)resultRevision=revision;
+  updateBuildStatus();
   const canvas=$('screen');
   if(value?.frame){
     const {width,height,pixels}=value.frame;
@@ -397,7 +414,7 @@ function renderAnalysis(){
     return;
   }
   if(!r){$('analysis').textContent='Build a source file or select a binary.';return;}
-  for(const [key,value] of [['Mode',r.mode],['Exit',r.guestRunMs==null?undefined:r.exit],['Tool',r.tool],['Build',r.buildMs==null?null:r.buildMs.toFixed(2)+' ms'],['Guest build',r.guestBuildMs==null?null:r.guestBuildMs.toFixed(2)+' ms'],['Guest run',r.guestRunMs==null?null:r.guestRunMs.toFixed(2)+' ms'],['Guest request',r.guestWallMs==null?null:r.guestWallMs.toFixed(2)+' ms'],['Run',r.runMs==null?null:r.runMs.toFixed(3)+' ms'],['Binary',r.bytes?.length+' B'],['Instructions',r.instructions],['Exports',r.functions?.length]]){if(value==null)continue;const s=document.createElement('span');s.textContent=key+' · '+value;$('metrics').append(s);}
+  for(const [key,value] of [['Mode',r.mode],['Exit',r.guestRunMs==null?undefined:r.exit],['Tool',r.tool],['Compiler',r.buildMs==null?null:r.buildMs.toFixed(2)+' ms'],['Guest build',r.guestBuildMs==null?null:r.guestBuildMs.toFixed(2)+' ms'],['Guest run',r.guestRunMs==null?null:r.guestRunMs.toFixed(2)+' ms'],['Guest request',r.guestWallMs==null?null:r.guestWallMs.toFixed(2)+' ms'],['Wall',r.wallMs==null?null:r.wallMs.toFixed(2)+' ms'],['Run',r.runMs==null?null:r.runMs.toFixed(3)+' ms'],['Binary',r.bytes?.length+' B'],['Instructions',r.instructions],['Exports',r.functions?.length]]){if(value==null)continue;const s=document.createElement('span');s.textContent=key+' · '+value;$('metrics').append(s);}
   if(displayed)return;
   const missing=r.tool==='r2'?'r2 found no function here. Try r2 /tmp/program in the Linux shell.':
     r.text?'This target emits text. Select a binary output for r2 analysis.':'No r2 analysis for this file.';
@@ -475,105 +492,230 @@ async function discover(){
   try{const response=await fetch('./api/session',{cache:'no-store'});if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))return;const info=await response.json();if(typeof info.token!=='string')return;backend=info;$('backend').textContent='Local compiler · '+info.version;$('target').querySelector('[value=native]').textContent='Native';}catch{/* static deployment */}}
 function toBase64(bytes){let text='';for(let i=0;i<bytes.length;i+=32768)text+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(text);}
 function fromBase64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0));}
+// Keep a translation unit selected when visiting a header or another project
+// dependency. Imported WebAssembly is inspected directly, never compiled.
+function buildPath(){
+  if(!active)return null;
+  if(isWasm(files.get(active)))return active;
+  if(files.has(entry)&&isSource(entry))return entry;
+  return isSource(active)?active:[...files.keys()].find(p=>isSource(p)&&!/\.(h|ads)$/i.test(p));
+}
+function autoReason(){
+  const path=buildPath(),preset=selection();
+  if(!ready)return 'Detecting compiler…';
+  if(!path)return 'Select a source file';
+  if(isWasm(files.get(path)))return 'Imported WebAssembly';
+  if(preset.direct)return 'Direct mode · use Run';
+  if(shellWorker)return 'Auto-build paused · close Linux shell';
+  if(!backend&&lspTask)return 'Auto-build paused · CFLSP analysis';
+  if(!backend&&!vmAvailable)return 'Compiler unavailable · prepare toolchain';
+  if(!backend&&liveUnavailable)return 'Live guest unavailable · disable Auto-build for manual Build';
+  return '';
+}
+function canAutoBuild(){return auto.checked&&!job&&!autoReason();}
+function diagnostics(text){
+  const output=$('build-output');
+  if(output.textContent!==text){output.textContent=text;output.scrollTop=output.scrollHeight;}
+}
+function updateBuildStatus(){
+  const stale=!!result&&resultRevision!==revision,reason=autoReason();
+  const status=job?(manualRun?'Running…':'Building…'):
+    auto.checked&&reason?reason:
+    auto.checked&&(live.pending||live.running)?(live.running?'Auto-building…':'Auto-build queued…'):
+    buildError?'Build failed · see Build tab':result&&!stale?'Up to date':
+    auto.checked?'Waiting for source':'Manual build';
+  $('build-status').textContent=status+(stale?' · showing previous build (stale)':'');
+  $('build-status').dataset.stale=String(stale);
+  $('build-status').title=buildError;
+  const indicator=$('build-indicator');
+  indicator.textContent=job?(manualRun?'Running…':'Building…'):
+    auto.checked&&reason?'Auto-build paused':
+    auto.checked&&(live.pending||live.running)?'Building…':
+    buildError?'Build failed':stale?'Stale':!auto.checked?'Auto-build off':result?'Up to date':'';
+  indicator.dataset.stale=String(stale);
+  indicator.title=$('build-status').textContent;
+  $('download').title=stale?'Download previous (stale) build':'Download binary';
+
+}
+const live=autoBuild({
+  canStart:canAutoBuild,
+  changed:updateBuildStatus,
+  async build(at){
+    const context=buildContext(false,true,at);
+    try{return {value:await compile(context),output:context.output};}
+    catch(e){throw Object.assign(e,{output:context.output});}
+  },
+  complete({value,output}){
+    buildError='';diagnostics(output);
+    if(value)setResult(value);
+  },
+  failed(error){
+    buildError=error.message;
+    if(error.liveUnavailable)liveUnavailable=true;
+    diagnostics((error.output?error.output+'\n':'')+error.message);
+  }
+});
 function controls() {
-  const t=selection(),data=files.get(active),wasmFile=isWasm(data);
+  const t=selection(),path=buildPath(),data=files.get(path),wasmFile=isWasm(data);
   const canRun=wasmFile||t.runnable&&(t.os==='wasm'||(backend?backend.allowNativeRun:vmAvailable));
   let label=t.os+' · '+t.arch;
   if(t.os==='wasm')label=t.arch;
   if(t.os==='native')label=t.format!=='Executable'?t.format:vmAvailable&&!backend?'RV64 guest':'Native';
   $('configure').firstElementChild.textContent=label;
   const direct=t.direct&&!wasmFile;
+  $('build').hidden=auto.checked;
   $('build').disabled=!!job||!data||direct;
   $('build').title=direct?'Direct mode runs without emitting a binary':'';
   $('run').disabled=!!job||!data||!canRun;
   $('run').title=canRun?'':t.os==='native'&&t.runnable?'Native execution requires --allow-native-run':'Cross targets are build-only';
   $('stop').disabled=!job;
   $('shell').disabled=!!job||!vmAvailable;
-  const source='./'+(active||'source');
+  const source='./'+(path||'source');
   $('invocation').textContent=wasmFile?'Imported WebAssembly':[
     'cfabric',...t.args,'-I .',...(direct?[]:['-o',t.name]),/\s/.test(source)?JSON.stringify(source):source
   ].join(' ');
+  updateBuildStatus();
 }
 function invalidate() {
+  revision++;
   job?.abort();
   inspection?.abort();
-  if(result)setResult(null);
+  buildError='';diagnostics('');
+  live.request();
   controls();
 }
+function stopLiveGuest(){
+  liveController?.abort();
+  liveWorker?.terminate();
+  liveWorker=null;
+}
+async function guestBuild(context){
+  const {automatic,preset,run,project,path,write}=context;
+  const {id:target,flags}=preset;
+  if(!vmAvailable)throw Error('Compiler unavailable: prepare the browser toolchain, start npm start or import a Wasm module.');
+  if(automatic){
+    if(!liveWorker){liveWorker=vmWorker();write('Booting reusable RISC-V Linux…\n');}
+    const controller=liveController=new AbortController();
+    let result;
+    try{
+      result=await workerCall(liveWorker,{action:'live-build',base:vmBase,files:project,path,target,flags,run:false},
+        controller.signal,120000,write,undefined,true);
+    }catch(e){
+      const stopped=controller.signal.aborted;
+      stopLiveGuest();
+      throw Object.assign(e,{liveUnavailable:!stopped});
+    }
+    finally{liveController=null;}
+    if(result.failed)throw Error(result.failed);
+    return result;
+  }
+  write('Booting isolated RISC-V Linux…\n');
+  const worker=vmWorker();
+  if(run&&preset.os==='native'){
+    guestInput=worker;
+    programTerm.focus();
+  }
+  const r=await workerCall(worker,{action:'build',base:vmBase,files:project,path,target,flags,run},context.signal,120000,(t,channel)=>channel==='program'?programTerm.write(t):write(t));
+  if(run&&preset.os==='native')programLine('\r\nGuest exit: '+r.exit);
+  if(r.guestBuildMs!=null)write('\nGuest build: '+r.guestBuildMs.toFixed(2)+' ms\n');
+  return r;
+}
+function buildContext(run,automatic,at=performance.now(),signal){
+  const path=buildPath(),project=new Map(snapshot()),preset=selection();
+  const context={path,project,preset,run,automatic,at,signal,output:''};
+  context.write=text=>{
+    // Keep diagnostics bounded; auto-build must not touch the live terminal.
+    context.output=(context.output+cleanText(text)).slice(-131072);
+    if(!automatic)buildLog(text);
+  };
+  return context;
+}
+async function compile(context) {
+  const {path,project,preset,run,signal,write,at,cached}=context;
+  const data=project.get(path),target=preset.id,flags=preset.flags;
+  let r;
+  if(cached)r={...cached,frame:undefined,runMs:undefined};
+  else if(isWasm(data))r={bytes:data,name:path,mode:'Wasm · imported'};
+  else{
+    validate(project);
+    if(!run&&preset.direct)throw Error('Direct mode requires Run');
+    if(run&&!preset.runnable)throw Error('Cross-compiled outputs cannot run directly');
+    if(preset.arch==='n64'&&!project.has('ipl3.z64'))throw Error('N64 requires ipl3.z64 in the project root');
+    write($('invocation').textContent+'\n');
+    if(!backend)r=await guestBuild(context);
+    else{
+      const response=await fetch('./api/build',{method:'POST',
+        headers:{'Content-Type':'application/json','X-CF-Token':backend.token},
+        body:JSON.stringify({path,target,flags,run,files:[...project].map(([p,b])=>[p,toBase64(b)])}),signal});
+      const info=await response.json();
+      if(info.output)write(info.output+'\n');
+      if(!response.ok)throw Error(info.error||'Build failed');
+      if(info.buildMs!=null)write('\nBuild: '+info.buildMs.toFixed(2)+' ms\n');
+      if(run&&info.programOutput)programLog(info.programOutput);
+      if(run&&info.exit!=null)programLine('\r\nProcess exit: '+info.exit);
+      if(preset.direct)return;
+      const {binary,...meta}=info;
+      r={...meta,bytes:fromBase64(binary)};
+    }
+    if(preset.direct)return;
+    if(preset.text)r.text=r.disassembly=decoder.decode(r.bytes);
+  }
+  if(isWasm(r.bytes)){
+    if(!cached)try{
+      const analysis=await wasm('inspect',r.bytes,signal);
+      r.wat=analysis.text;r.functions=analysis.exports;
+    }catch(e){if(signal?.aborted)throw e;write('Inspection: '+e.message+'\n');}
+    if(run){
+      try{
+        const legacy=/\.py$/i.test(path)&&decoder.decode(data).split('\n').every(line=>/^(?:$|\s|#|def )/.test(line));
+        const x=await wasm('run',r.bytes,signal,legacy?'run':undefined);
+        r.runMs=x.runMs;r.frame=x.frame;programTerm.write('\x1b[0m');programLine('\n'+x.text);
+      }catch(e){programTerm.write('\x1b[0m');if(signal?.aborted)throw e;programLine('Run: '+e.message);}
+    }
+  }
+  if(!cached)r.wallMs=performance.now()-at;
+  return r;
+}
 async function build(run=false) {
-  if(job||!files.has(active))return;
+  if(job||!buildPath())return;
   if(shellWorker){
     if(!confirm('Close the Linux shell to '+(run?'run':'build')+'? Shell-only changes will be lost. Editor files are saved separately.'))return;
     closeShell();
   }
   stopLsp();$('lsp-check').disabled=true;
   if(command){command='';term.write('\r\n');}
-  $('build-output').textContent='';
   if(run)programTerm.reset();
   showPanel('output');showConsole(run?'program':'build');
-  const path=active, data=snapshot().get(path), preset=selection();
-  const target=preset.id, flags=preset.flags;
-  invalidate();
-  const controller=job=new AbortController();
+  const cached=run&&auto.checked&&resultRevision===revision&&isWasm(result?.bytes)?result:null;
+  const controller=job=new AbortController(),version=revision;
   const {signal}=controller;
+  manualRun=run;
+  live.cancel();
+  // Release the reusable guest before manual Run/shell to avoid two large VMs.
+  if(!cached)stopLiveGuest();
   controls();
-  try {
-    let r;
-    if(isWasm(data))r={bytes:data,name:path,mode:'Wasm · imported'};
-    else {
-      validate(files);
-      if(!run&&preset.direct)throw Error($('build').title);
-      if(run&&$('run').title)throw Error($('run').title);
-      if(preset.arch==='n64'&&!files.has('ipl3.z64'))throw Error('N64 requires ipl3.z64 in the project root');
-      buildLog($('invocation').textContent+'\n');
-      if(!backend){
-        if(!vmAvailable)throw Error('Compiler unavailable: prepare the browser toolchain, start npm start or import a Wasm module.');
-        buildLog('Booting isolated RISC-V Linux…\n');
-        const worker=vmWorker();
-        if(run&&preset.os==='native'){
-          guestInput=worker;
-          programTerm.focus();
-        }
-        r=await workerCall(worker,{action:'build',base:vmBase,files,path,target,flags,run},signal,120000,(t,channel)=>channel==='program'?programTerm.write(t):buildLog(t));
-        if(run&&preset.os==='native')programLine('\r\nGuest exit: '+r.exit);
-        if(r.guestBuildMs!=null)buildLog(`\nGuest build: ${r.guestBuildMs.toFixed(2)} ms\n`);
-      }else{
-        const response=await fetch('./api/build',{method:'POST',
-          headers:{'Content-Type':'application/json','X-CF-Token':backend.token},
-          body:JSON.stringify({path,target,flags,run,files:[...files].map(([p,b])=>[p,toBase64(b)])}),signal});
-        const info=await response.json();
-        if(info.output)buildLog(info.output);
-        if(!response.ok)throw Error(info.error||'Build failed');
-        if(info.buildMs!=null)buildLog(`\nBuild: ${info.buildMs.toFixed(2)} ms\n`);
-        if(info.programOutput)programLog(info.programOutput);
-        if(info.exit!=null)programLine('\r\nProcess exit: '+info.exit);
-        if(preset.direct)return;
-        const {binary,...meta}=info;
-        r={...meta,bytes:fromBase64(binary)};
-      }
-      if(preset.direct)return;
-      if(preset.text)r.text=r.disassembly=decoder.decode(r.bytes);
-    }
-    if(isWasm(r.bytes)){
-      try{
-        const analysis=await wasm('inspect',r.bytes,signal);
-        r.wat=analysis.text;r.functions=analysis.exports;
-      }catch(e){if(signal.aborted)throw e;buildLog('Inspection: '+e.message+'\n');}
-      if(run){
-        try{
-          // Preserve old function-only Python projects. Scripts run CFabric's main.
-          const legacy=/\.py$/i.test(path)&&decoder.decode(data).split('\n').every(line=>/^(?:$|\s|#|def )/.test(line));
-          const x=await wasm('run',r.bytes,signal,legacy?'run':undefined);
-          r.runMs=x.runMs;r.frame=x.frame;programTerm.write('\x1b[0m');programLine('\n'+x.text);
-        }catch(e){programTerm.write('\x1b[0m');if(signal.aborted)throw e;programLine('Run: '+e.message);}
-      }
-    }
-    if(!signal.aborted){
+  const context=buildContext(run,false,performance.now(),signal);
+  context.cached=cached;
+  if(!cached)diagnostics('');
+  try{
+    // Do not race the single-request HTTP compiler with a superseded auto-build.
+    await live.drain();
+    if(signal.aborted)return;
+    if(run&&$('run').title)throw Error($('run').title);
+    const r=await compile(context);
+    if(signal.aborted||version!==revision)return;
+    buildError='';if(!cached)diagnostics(context.output);
+    if(r){
       setResult(r);buildLog(`${r.bytes.length} bytes · ${r.mode}\n`);
       if((!run||r.frame)&&document.body.dataset.view==='output')showPanel('inspect');
     }
-  }catch(e){buildLog((signal.aborted?'Stopped':e.message)+'\n');if(run)programLine(signal.aborted?'Stopped':'Build failed — see Build');}
-  finally{guestInput=stdin=null;inputLine='';job=null;controls();scheduleLsp();}
+  }catch(e){
+    if(!signal.aborted&&version===revision){buildError=e.message;diagnostics(context.output+'\n'+e.message);}
+    if(run)programLine(signal.aborted?'Stopped':'Build failed — see Build');
+  }finally{
+    guestInput=stdin=null;inputLine='';job=null;
+    live.wake();controls();scheduleLsp();
+  }
 }
 $('build').onclick=()=>build();
 $('run').onclick=()=>build(true);
@@ -591,7 +733,7 @@ function closeShell(){
   $('shell').textContent='Linux shell';
   // Leave full-screen programs and restore the cursor when closing a running shell.
   if(term.buffer.active.type==='alternate')term.write('\x1b[?1049l');
-  term.write('\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[!p\x1b[?25h\r\ncf> ');controls();scheduleLsp();
+  term.write('\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[!p\x1b[?25h\r\ncf> ');live.wake();controls();scheduleLsp();
 }
 $('shell').onclick=()=>shellWorker?closeShell():startShell();
 function startShell(){
@@ -599,6 +741,9 @@ function startShell(){
   showConsole('terminal');
   command='';term.writeln('\r\nBooting isolated RISC-V Linux…');
   const worker=shellWorker=vmWorker();
+  // Preserve any pending edit; do not boot or compile in parallel with a shell.
+  if(live.running)live.request();
+  stopLiveGuest();live.wake();
   $('shell').textContent='Close shell';controls();scheduleLsp();
   $('keys').hidden=false;
   if($('keys').clientWidth)term.focus();
@@ -653,4 +798,4 @@ try{
 }catch(e){db=null;log('Local storage unavailable: '+e.message);}
 if(active)open(active);else{renderTree();renderTabs();$('editor').hidden=true;}
 log('CF IDE · project console. Type help.');term.write('cf> ');
-await discover();openSharedExample();controls();scheduleLsp();
+await discover();ready=true;openSharedExample();live.request();controls();scheduleLsp();
