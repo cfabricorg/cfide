@@ -212,6 +212,7 @@ try {
       await check.goto(page.url());
       await check.waitForFunction(()=>document.querySelector('#backend').textContent.includes('Local compiler'));
       await check.click('.brand');await check.click('#compiler-about summary');
+      await check.waitForFunction(()=>/cfabric \d/.test(document.querySelector('#compiler-local').textContent));
       assert.match(await check.locator('#compiler-local').innerText(),/cfabric \d/);
       await check.keyboard.press('Escape');
       const zip=zipSync({'start.ts':Buffer.from('import { broken } from "./lib/broken";\nconsole.log(broken());\n'),
