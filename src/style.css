@@ -130,3 +130,6 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .instruction .ref{color:var(--blue)}
 @media(max-width:480px){#analysis.listing{font-size:12px}#inspect nav{gap:1px;font-size:13px}}
 [data-webxdc] :is(#url,#menu a){display:none}
+
+.cm-tooltip.signature{display:block;max-width:min(90vw,60ch);white-space:pre-wrap;overflow-wrap:anywhere;padding:5px 8px;color:#a9c8ff;background:#202b30;border:1px solid #45565e;border-radius:4px}
+.cm-tooltip-autocomplete .cm-completionDetail{color:var(--muted)}

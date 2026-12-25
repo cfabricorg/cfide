@@ -3,9 +3,7 @@ import {vim,Vim} from '@replit/codemirror-vim';
 import {EditorState,Compartment} from '@codemirror/state';
 import {HighlightStyle, syntaxHighlighting} from '@codemirror/language';
 import {tags} from '@lezer/highlight';
-import {cpp} from '@codemirror/lang-cpp';
-import {javascript} from '@codemirror/lang-javascript';
-import {python} from '@codemirror/lang-python';
+import {mode,assistance} from './symbols.js';
 import {Terminal} from '@xterm/xterm';
 import {FitAddon} from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
@@ -76,7 +74,6 @@ async function flushSave(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushSave();});
 window.addEventListener('pagehide',flushSave);
-function mode(path){if(/\.(ts|tsx|js|jsx)$/.test(path))return javascript({typescript:/\.tsx?$/.test(path),jsx:/\.[jt]sx$/.test(path)});if(/\.py$/.test(path))return python();if(/\.(c|h|cpp|cc|hpp|v|vala|rs|zig)$/.test(path))return cpp();return [];}
 const highlight=syntaxHighlighting(HighlightStyle.define([{tag:[tags.keyword,tags.operatorKeyword],color:'#e4a6e9'},{tag:[tags.typeName,tags.standard(tags.name)],color:'#91d9d5'},{tag:[tags.number,tags.bool,tags.atom],color:'#f4c38d'},{tag:[tags.string,tags.regexp],color:'#b8e4a1'},{tag:[tags.function(tags.variableName),tags.definition(tags.variableName)],color:'#a9c8ff'},{tag:tags.comment,color:'#95a9a9',fontStyle:'italic'}]));
 const theme=EditorView.theme({'&':{backgroundColor:'#171e22',color:'#e4ecec'},'.cm-gutters':{backgroundColor:'#171e22',color:'#789095'},'.cm-activeLine':{backgroundColor:'#ffffff0a'},'.cm-activeLineGutter':{backgroundColor:'#ffffff0a'},'.cm-cursor':{borderLeftColor:'#9ee3a8'},'.cm-selectionBackground':{background:'#354c4a'}},{dark:true});
 const editor=new EditorView({parent:$('editor')});
@@ -102,7 +99,7 @@ function open(path){
   $('binary-preview').hidden=text;
   if(text){
     editor.setState(EditorState.create({doc:decoder.decode(data),extensions:[
-      keys.of(vi.checked?vim():[]),basicSetup,theme,highlight,mode(path),
+      keys.of(vi.checked?vim():[]),basicSetup,theme,highlight,mode(path),assistance(),
       EditorView.contentAttributes.of({autocorrect:'off',autocapitalize:'off'}),
       EditorView.updateListener.of(u=>{
         if(!u.docChanged)return;

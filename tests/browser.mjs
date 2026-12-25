@@ -104,6 +104,19 @@ try {
   await page.locator('#panels [data-view=inspect]').click();
   assert.ok(await page.locator('#download').isVisible());
   assert.match(await page.locator('#metrics').innerText(),/8 B/);
+  await page.locator('#file-input').setInputFiles({name:'tips.c',mimeType:'text/plain',
+    buffer:Buffer.from('int triple(int count){return count*3;}\nint main(){return ;}')});
+  await page.waitForFunction(()=>document.querySelector('#path').textContent==='tips.c');
+  await editor.focus();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('tri');
+  await page.locator('.cm-tooltip-autocomplete').getByText('triple',{exact:true}).first().waitFor({timeout:4000});
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('(');
+  await page.locator('.signature').waitFor({timeout:4000});
+  assert.equal(await page.innerText('.signature'),'triple(int count)');
   await page.click('.brand');
   await page.selectOption('#font-size','10');
   await page.check('#vi');
