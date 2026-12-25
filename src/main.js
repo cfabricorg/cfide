@@ -12,6 +12,7 @@ import '@xterm/xterm/css/xterm.css';
 import './style.css';
 import {showPanel,shellKeys,scrollback} from './mobile.js';
 import {MAX_BYTES, MAX_FILES, validPath, validate, unpack, pack, isText, defaultFiles, database, restore, save, encoder, decoder} from './project.js';
+import {inspector} from './inspector.js';
 import {hex,isWasm} from './binary.js';
 import {resolveBuild} from './targets.js';
 import {example} from './examples.js';
@@ -253,6 +254,18 @@ function preview(id,getBytes){
 }
 const previewBinary=preview('binary-preview',()=>files.get(active));
 const previewBytes=preview('analysis',()=>pane==='bytes'&&result?.bytes);
+const themeSelect=setting('theme','editor',applyTheme);
+function applyTheme(){
+  $('inspect').dataset.theme=themeSelect.value;
+  const css=getComputedStyle($('inspect'));
+  const colors={...term.options.theme};
+  for(const key of ['red','green','yellow','blue','cyan','magenta']){
+    colors[key]=css.getPropertyValue('--'+key).trim();
+  }
+  term.options.theme=colors;
+}
+applyTheme();
+const listing=inspector(setting,showAnalysis);
 const panes=[...document.querySelectorAll('[data-pane]')];
 function renderAnalysis(){
   const r=result;
@@ -263,10 +276,10 @@ function renderAnalysis(){
     if(b.dataset.pane==='image')b.hidden=!r?.frame;
     if(b.dataset.pane==='code')b.textContent=r?.wat?'WAT':r?.tool==='r2'?'ASM':'Generated';
     if(b.dataset.pane==='asm')b.hidden=!(r?.wat&&r.disassembly);
-    if(b.dataset.pane==='afl')b.hidden=!r?.afl;
     if(b.hidden&&b.dataset.pane===pane)pane='code';
   }
   for(const b of panes)b.classList.toggle('selected',b.dataset.pane===pane);
+  const displayed=listing(r,pane);
   const image=pane==='image',shell=pane==='r2';
   if(shell!==($('terminal').parentElement===$('r2-shell'))){
     $(shell?'r2-shell':'output').append($('terminal'),$('keys'));
@@ -283,11 +296,12 @@ function renderAnalysis(){
   }
   if(!r){$('analysis').textContent='Build a source file or select a binary.';return;}
   for(const [key,value] of [['Mode',r.mode],['Exit',r.guestRunMs==null?undefined:r.exit],['Tool',r.tool],['Build',r.buildMs==null?null:r.buildMs.toFixed(2)+' ms'],['Guest build',r.guestBuildMs==null?null:r.guestBuildMs.toFixed(2)+' ms'],['Guest run',r.guestRunMs==null?null:r.guestRunMs.toFixed(2)+' ms'],['Guest request',r.guestWallMs==null?null:r.guestWallMs.toFixed(2)+' ms'],['Run',r.runMs==null?null:r.runMs.toFixed(3)+' ms'],['Binary',r.bytes?.length+' B'],['Instructions',r.instructions],['Exports',r.functions?.length]]){if(value==null)continue;const s=document.createElement('span');s.textContent=key+' · '+value;$('metrics').append(s);}
+  if(displayed)return;
   const missing=r.tool==='r2'?'r2 found no function here. Try r2 /tmp/program in the Linux shell.':
     r.text?'This target emits text. Select a binary output for r2 analysis.':'No r2 analysis for this file.';
   if(pane==='bytes')return previewBytes();
   $('analysis').textContent=pane==='pseudo'?r.pseudo||missing:
-    pane==='afl'?r.afl:pane==='asm'?r.disassembly:r.wat||r.disassembly||missing;
+    pane==='asm'?r.disassembly:r.wat||r.disassembly||missing;
 }
 function showAnalysis(name){
   if(name==='r2'&&shellWorker&&result!==r2Result){
@@ -485,7 +499,7 @@ function startShell(){
 }
 function queryR2(cmd) {
   if(!result)return log('Build an object or executable first.');
-  const output=cmd==='afl'?result.afl:cmd==='pdc'?result.pseudo:result.tool==='r2'?result.disassembly:null;
+  const output=cmd==='afl'?result.afl:cmd==='pdc'||cmd==='pdco'?result.pseudo:result.tool==='r2'?result.disassembly:null;
   log(output||'No r2 output for this build. Check radare2 is installed and the target has machine code.');
 }
 term.onData(data=>{
@@ -499,7 +513,7 @@ term.onData(data=>{
       if((cmd==='build'||cmd==='run')&&files.has(active)){build(cmd==='run');return;}
       if(cmd==='ls')log([...files.keys()].sort().join('\n'));
       else if(cmd==='clear')term.clear();
-      else if(/^(?:r2 )?(afl|pdf|pdc)$/.test(cmd))queryR2(cmd.split(' ').at(-1));
+      else if(/^(?:r2 )?(afl|pdf|pdco?)$/.test(cmd))queryR2(cmd.split(' ').at(-1));
       else if(cmd==='r2'&&result&&!result.text&&vmAvailable){
         showPanel('inspect');
         showAnalysis('r2');

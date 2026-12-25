@@ -22,13 +22,32 @@ export function r2Args({os,arch,format,name}) {
   if(arch==='or1k')args.push('-a','or1k');
   if(os==='wasm')setup='tcc r0 reg (r0,r1,r2);'+setup;
   const analyze=arch==='6809'?';tcc d reg ();af;afc reg':';af';
-  return [...args,'-c',[setup+analyze,'afl','pdf','pdc'].join(';?e '+marker+';')];
+  // Collect both views in the same analysis pass. Keep the transport compact
+  // and treat all symbol names and comments as text, even for HTML-like data.
+  const part=';?e '+marker+';';
+  const views='(views'+part+'s;pdf'+part+'pdco);.(views) @@f';
+  return [...args,'-c','e scr.utf8=true;'+setup+analyze+part+'s;afl;'+views];
+}
+export function address(value){
+  return value.toLowerCase().replace(/^0x0+(?=[0-9a-f])/,'0x');
 }
 export function parseR2(output) {
-  const [,afl,pdf,pdc]=output.split(marker).map(s=>s.trim());
-  const result={};
-  if(afl)result.afl=afl;
-  if(pdf){result.disassembly=pdf;result.tool='r2';}
-  if(pdc)result.pseudo=pdc;
-  return result;
+  const [,header,...parts]=output.split(/^__CFIDE_SECTION__\r?$/m);
+  if(!header)return {};
+  const [seek,...lines]=header.trim().split('\n');
+  const names=new Map();
+  for(const line of lines){
+    const m=line.match(/^(0x[\da-f]+)\s+\d+\s+\d+\s+(.+)$/i);
+    if(m)names.set(address(m[1]),m[2]);
+  }
+  const views=[];
+  for(let i=0;i+1<parts.length;i+=2){
+    const [offset,...body]=parts[i].trimEnd().replace(/^\s+/,'').split('\n');
+    if(!/^0x[\da-f]+$/i.test(offset)||!body.length)continue;
+    const addr=address(offset);
+    views.push({addr,name:names.get(addr)||offset,disassembly:body.join('\n'),pseudo:parts[i+1].trimEnd().replace(/^\n/,'')});
+  }
+  const selected=views.find(v=>v.addr===address(seek))||views[0];
+  const afl=lines.join('\n');
+  return selected?{tool:'r2',afl,views,addr:selected.addr,disassembly:selected.disassembly,pseudo:selected.pseudo}:{afl};
 }

@@ -39,7 +39,14 @@ try {
   };
   assert.match(await pane('asm'),/i64.const/);
   assert.match(await pane('pseudo'),/entry0|main/);
-  assert.match(await pane('afl'),/0x/);
+  assert.match(await page.inputValue('#function'),/^0x/);
+  assert.ok(await page.locator('#analysis button.offset').count());
+  await page.locator('#analysis button.offset').first().click();
+  assert.ok(await page.isVisible('#columns'));
+  await page.uncheck('#lines');
+  await page.uncheck('#bytes');
+  assert.equal(await page.locator('#analysis .raw,#analysis .flow').count(),0);
+  assert.ok(await page.locator('#analysis .keyword').count());
   await page.click('[data-pane=r2]');
   await page.waitForFunction(()=>document.querySelector('#r2-shell').innerText.includes('[0x'),null,{timeout:60000});
   await page.keyboard.type('p8 4 @ 0');
