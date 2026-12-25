@@ -14,6 +14,7 @@
     <label>r2 theme <select id="theme"><option value="editor">Editor</option><option value="dracula">Dracula</option><option value="solarized">Solarized dark</option></select></label>
     <label>Vi mode <input id="vi" type="checkbox"></label>
     <label>Auto-build <input id="auto-build" type="checkbox" checked></label>
+    <button id="reset-layout" class="desktop-control">Reset desktop layout</button>
     <button id="export">Export project ZIP</button>
     <a id="xdc" href="./cfide.xdc" download>Download CF IDE .xdc</a>
     <a href="https://github.com/cfabricorg/cfabric" target="_blank" rel="noopener">CFabric compiler ↗</a>
@@ -39,26 +40,28 @@
 </header>
 <main>
   <aside id="files">
-    <div class="panel-title">Project <button id="new-file" aria-label="New file">+</button></div>
+    <div class="panel-title">Project <div><button id="new-file" aria-label="New file">+</button> <button class="maximize" data-maximize="files" aria-label="Maximize files" aria-pressed="false">⛶</button></div></div>
     <div class="file-actions"><button id="import">Import</button><button id="url" title="Import HTTPS file or ZIP">URL</button><input id="file-input" type="file" multiple hidden></div>
     <select id="examples" aria-label="Open example"><option value="">Examples…</option></select>
     <div id="tree" aria-label="Project files"></div>
     <p class="hint" id="file-status" role="status">Drop source files or a ZIP here.</p>
   </aside>
+  <div id="files-divider" class="desktop-divider" role="separator" aria-label="Resize file explorer" aria-controls="files" aria-orientation="vertical" tabindex="0"></div>
   <section id="work">
-    <nav id="tabs" aria-label="Open files"></nav>
+    <div class="panel-nav"><nav id="tabs" aria-label="Open files"></nav><button class="maximize" data-maximize="work" aria-label="Maximize editor" aria-pressed="false">⛶</button></div>
     <div id="editor" aria-label="Source editor"></div>
     <pre id="binary-preview" hidden></pre>
     <footer><span id="path"></span><div id="lsp-tools"><button id="lsp-check" title="Run CFabric language server">Analyze</button><select id="lsp-results" aria-label="Language server results" hidden></select><span id="lsp-status" role="status"></span></div><span id="build-indicator"></span><span id="saved" role="status"></span></footer>
   </section>
   <div id="divider" role="separator" aria-label="Resize editor" tabindex="0" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50"></div>
+  <div id="editor-divider" class="desktop-divider" role="separator" aria-label="Resize editor and inspector" aria-controls="work" aria-orientation="vertical" tabindex="0"></div>
   <section id="inspect">
-    <nav aria-label="Inspector"><button data-pane="image" hidden>Image</button>
+    <div class="panel-nav"><nav aria-label="Inspector"><button data-pane="image" hidden>Image</button>
       <button data-pane="code" class="selected">Generated</button>
       <button data-pane="asm" hidden title="r2 pdf">ASM</button>
       <button data-pane="pseudo" title="r2 pdco">Pseudocode</button>
       <button data-pane="bytes">Bytes</button>
-      <button data-pane="r2" hidden>r2</button></nav>
+      <button data-pane="r2" hidden>r2</button></nav><button class="maximize" data-maximize="inspect" aria-label="Maximize inspector" aria-pressed="false">⛶</button></div>
     <div id="r2-shell" hidden>
       <div class="panel-title">r2 · /tmp/program <button id="close-r2">Close shell</button></div>
     </div>
@@ -76,8 +79,9 @@
     <button id="png" hidden>Save PNG</button>
     <button id="download" hidden>Download binary</button>
   </section>
+  <div id="output-divider" class="desktop-divider" role="separator" aria-label="Resize bottom panel" aria-controls="output" aria-orientation="horizontal" tabindex="0"></div>
   <section id="output">
-    <div class="panel-title"><div id="console-tabs" role="group" aria-label="Output views"><button data-console="program">Output</button><button data-console="build">Build</button><button data-console="terminal" class="selected">Terminal</button></div><div><button id="shell" disabled>Linux shell</button> <button id="program-eof" hidden title="End of input (Ctrl+D)">EOF</button> <button id="clear">Clear</button></div></div>
+    <div class="panel-title"><div id="console-tabs" role="group" aria-label="Output views"><button data-console="program">Output</button><button data-console="build">Build</button><button data-console="terminal" class="selected">Terminal</button></div><div><button id="shell" disabled>Linux shell</button> <button id="program-eof" hidden title="End of input (Ctrl+D)">EOF</button> <button id="clear">Clear</button> <button class="maximize" data-maximize="output" aria-label="Maximize bottom panel" aria-pressed="false">⛶</button></div></div>
     <div id="program-output" hidden aria-label="Program output"></div>
     <pre id="build-output" hidden aria-label="Build log"></pre>
     <button id="return-terminal" hidden>Show r2 terminal here</button>

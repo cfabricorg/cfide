@@ -10,7 +10,9 @@ A small browser project editor and CFabric playground, with a responsive split s
 
 Open the **cf** menu to set the terminal font size, enable Vim keys in the source editor, toggle Auto-build, export a ZIP, or visit the compiler and IDE repositories. Settings persist in this browser. In Vi mode press **i** to insert, **Esc** for normal mode and **:w** to flush the local save.
 
-Use the bottom bar to switch between **Files**, **Editor**, **Inspect** and **Terminal**. Tap **Split** to keep the editor beside the inspector or terminal. Drag the divider to resize them, or rotate the phone for a side-by-side view. Tap the target at the top to change compiler settings.
+On desktop, drag the two vertical dividers to resize Files, Editor and Inspect; drag the horizontal divider to resize the bottom panel. Focus a divider and use the arrow keys (Shift for larger steps) or Home/End. Double-click a divider to reset it. The sizes and Files visibility are saved in this browser. Each panel can be maximized and restored without remounting its contents. Use **cf → Reset desktop layout** to restore the defaults.
+
+On mobile, use the bottom bar to switch between **Files**, **Editor**, **Inspect** and **Terminal**. Tap **Split** to keep the editor beside the inspector or terminal. Drag the divider to resize them, or rotate the phone for a side-by-side view. Tap the target at the top to change compiler settings.
 
 In **Terminal → Linux shell**, tap **Ctrl** once and then a letter, for example **C** to interrupt a command. **Esc** leaves insert mode in vi. **Tab** completes a command and **↑** recalls the previous one. The keyboard button hides or shows the phone keyboard without closing the shell.
 

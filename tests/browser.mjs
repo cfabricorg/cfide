@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {start} from '../server/main.mjs';
 await import('./auto-browser.mjs');
+import {desktopLayout,touchLayout} from './layout-browser.mjs';
 const cf=process.env.CFABRIC;if(!cf)throw Error('Set CFABRIC to a real compiler');
 const server=await start({cf,allowNativeRun:true});
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
@@ -11,6 +12,8 @@ try {
   await page.addInitScript(()=>localStorage.setItem('cfide.auto-build','false'));
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.waitForFunction(()=>document.querySelector('#backend').textContent.includes('Local compiler'));
+  await desktopLayout(page);
+  await touchLayout(browser,page.url());
   const editor=page.locator('.cm-content');
   await editor.focus();
   await page.keyboard.press('Control+Home');
@@ -145,6 +148,8 @@ try {
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.type('tri');
   await page.locator('.cm-tooltip-autocomplete').getByText('triple',{exact:true}).first().waitFor({timeout:4000});
+  // CodeMirror ignores completion keystrokes for 75 ms after opening.
+  await page.waitForTimeout(100);
   await page.keyboard.press('Enter');
   await page.keyboard.type('(');
   await page.locator('.signature').waitFor({timeout:4000});

@@ -42,15 +42,14 @@ function setting(id,fallback,apply){
 for(let n=9;n<=22;n++)$('font-size').append(new Option(n+' px',n));
 const font=setting('font-size',matchMedia('(max-width:760px)').matches?11:12,()=>{
   term.options.fontSize=programTerm.options.fontSize=Number(font.value);
-  if($('terminal').clientWidth)fit.fit();
-  if($('program-output').clientWidth)programFit.fit();
+  fitTerminal();fitProgram();
 });
 const term=new Terminal({convertEol:true,fontSize:Number(font.value),theme:{background:'#101619',foreground:'#e4ecec',cursor:'#9ee3a8'}});
 const fit=new FitAddon(); term.loadAddon(fit); term.open($('terminal'));
 const programTerm=new Terminal({convertEol:true,fontSize:Number(font.value),theme:term.options.theme});
 const programFit=new FitAddon();programTerm.loadAddon(programFit);programTerm.open($('program-output'));
 scrollback(programTerm);
-new ResizeObserver(()=>{if($('program-output').clientWidth)programFit.fit();}).observe($('program-output'));
+const fitProgram=fitPane(programTerm,programFit,$('program-output'));
 let consoleView='terminal';
 function showConsole(view){
   consoleView=view;
@@ -63,8 +62,8 @@ function showConsole(view){
   $('shell').hidden=view!=='terminal';
   $('program-eof').hidden=view!=='program'||(!stdin&&!guestInput);
   $('return-terminal').hidden=view!=='terminal'||pane!=='r2';
-  if(view==='program'&&$('program-output').clientWidth)programFit.fit();
-  if(view==='terminal'&&$('terminal').clientWidth)fit.fit();
+  if(view==='program')fitProgram();
+  if(view==='terminal')fitTerminal();
 }
 for(const button of document.querySelectorAll('[data-console]'))button.onclick=()=>showConsole(button.dataset.console);
 function buildLog(text){
@@ -75,7 +74,35 @@ function programLine(text){programTerm.writeln(cleanText(text));}
 
 const shellInput=shellKeys(term);
 scrollback(term);
-new ResizeObserver(()=>{if($('terminal').clientWidth)fit.fit();}).observe($('terminal'));
+const fitTerminal=fitPane(term,fit,$('terminal'));
+// Fit both retained consoles, anchoring history after xterm updates the
+// scrollbar geometry. Never scroll the live prompt or the alternate screen.
+function fitPane(terminal,addon,element){
+  let marker,frame;
+  const refit=()=>{
+    if(!element.clientWidth||!element.clientHeight)return;
+    const dims=addon.proposeDimensions();
+    if(!dims||(dims.cols===terminal.cols&&dims.rows===terminal.rows))return;
+    const buffer=terminal.buffer.active;
+    if(!marker&&buffer.type==='normal'&&buffer.viewportY<buffer.baseY)
+      marker=terminal.registerMarker(buffer.viewportY-buffer.baseY-buffer.cursorY);
+    addon.fit();
+    if(marker){
+      cancelAnimationFrame(frame);
+      frame=requestAnimationFrame(()=>{
+        frame=requestAnimationFrame(()=>{
+          if(!marker.isDisposed&&terminal.buffer.active.type==='normal'){
+            terminal.scrollToBottom();
+            terminal.scrollToLine(marker.line);
+          }
+          marker.dispose();marker=null;
+        });
+      });
+    }
+  };
+  new ResizeObserver(refit).observe(element);
+  return refit;
+}
 function resizeShell(){shellWorker?.postMessage({resize:{cols:term.cols,rows:term.rows}});}
 term.onResize(resizeShell);
 // Allow color and style sequences in program output only. Keep other controls inert.
@@ -187,7 +214,7 @@ async function analyzeLsp(method){
 $('lsp-check').onclick=()=>analyzeLsp();
 function selectFile(path){
   if(path!==active)open(path);
-  if(document.body.dataset.view==='files')showPanel('work');
+  if(document.body.dataset.view==='files'||document.querySelector('main').dataset.maximized==='files')showPanel('work');
 }
 function renderTree(){const root=$('tree');root.replaceChildren();let folders=[];for(const path of [...files.keys()].sort()){const parts=path.split('/'),dirs=parts.slice(0,-1);let i=0;while(i<dirs.length&&dirs[i]===folders[i])i++;for(;i<dirs.length;i++){const f=document.createElement('div');f.className='folder';f.style.paddingLeft=(i*12+6)+'px';f.textContent='▾ '+dirs[i];root.append(f);}folders=dirs;const row=document.createElement('div');row.className='file-row'+(path===active?' active':'');row.style.paddingLeft=dirs.length*12+'px';row.append(button(parts.at(-1),()=>selectFile(path),path),button('×',()=>{if(confirm('Delete '+path+'?')){files.delete(path);invalidate();close(path);}},'Delete '+path));root.append(row);}}
 function renderTabs(){const root=$('tabs');root.replaceChildren();for(const path of tabs){const item=document.createElement('div');item.className='tab'+(active===path?' selected':'');item.append(button(path.split('/').at(-1),()=>selectFile(path),path),button('×',()=>close(path),'Close '+path));root.append(item);}}
@@ -339,7 +366,6 @@ function download(name,data,type='application/octet-stream'){const url=URL.creat
 $('import').onclick=()=>$('file-input').click();$('file-input').onchange=e=>{importFiles([...e.target.files]);e.target.value='';};$('export').onclick=()=>{$('menu').hidePopover();try{download('cfide-project.zip',pack(snapshot()),'application/zip');}catch(e){fileError(e);}};
 $('new-file').onclick=()=>{const name=prompt('Project-relative path','new.c');if(name===null)return;try{if(!validPath(name)||files.has(name))throw Error('Invalid or already existing file path');add([[name,new Uint8Array()]]);}catch(e){fileError(e);}};
 for(const type of ['dragenter','dragover'])$('files').addEventListener(type,e=>{e.preventDefault();$('files').classList.add('dragover');});for(const type of ['dragleave','drop'])$('files').addEventListener(type,e=>{e.preventDefault();$('files').classList.remove('dragover');if(type==='drop')importFiles([...e.dataTransfer.files]);});document.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();});document.addEventListener('drop',e=>{if(!$('files').contains(e.target)&&e.dataTransfer.files.length){e.preventDefault();importFiles([...e.dataTransfer.files]);}});
-$('toggle-files').onclick=()=>{const hidden=document.querySelector('main').classList.toggle('files-hidden');$('toggle-files').setAttribute('aria-expanded',String(!hidden));};
 function setResult(value){
   result=value;
   if(value)resultRevision=revision;
@@ -436,7 +462,7 @@ function showAnalysis(name){
       r2Result=result;
       shellWorker.postMessage({input:'r2 -N -e scr.utf8=true -c aa /tmp/program\n'});
     }
-    fit.fit();
+    fitTerminal();
     term.focus();
   }
 }

@@ -121,7 +121,48 @@ try {
   await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('reloc.printf'));
   await page.locator('#clear').click();await page.locator('#shell').click();await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Last build: /tmp/program'),{},{timeout:60000});
   await page.locator('#terminal .xterm').click();await page.keyboard.type('r2 -v');await page.keyboard.press('Enter');
-  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('radare2 6.'),{},{timeout:15000});await page.locator('#shell').click();assert.deepEqual(errors,[]);
+  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('radare2 6.'),{},{timeout:15000});
+  const terminal=page.locator('#terminal'),max=page.locator('[data-maximize=output]');
+  const rows=()=>terminal.locator('.xterm-rows > div').count();
+  const focus=()=>terminal.locator('.xterm-helper-textarea').evaluate(el=>el===document.activeElement);
+  const shellOutput=pattern=>page.waitForFunction(source=>new RegExp(source).test(document.querySelector('#terminal').innerText),pattern.source);
+  const send=async text=>{await page.keyboard.type(text);await page.keyboard.press('Enter');};
+  await send('export CFIDE_LAYOUT_TEST=kept; seq 150');
+  await shellOutput(/149\s+150\s+\/project #/);
+  const originalRows=await rows();
+  await terminal.hover();await page.mouse.wheel(0,-1500);
+  // Wait until the viewport is sufficiently far above the live prompt to
+  // accommodate the larger pane without clamping the top line to the bottom.
+  await page.waitForFunction(()=>{
+    const first=document.querySelector('#terminal .xterm-rows > div').innerText.trim();
+    return /^\d+$/.test(first)&&Number(first)<90;
+  });
+  const anchor=await terminal.locator('.xterm-rows > div').first().innerText();
+  await max.click();
+  await page.waitForFunction(n=>document.querySelectorAll('#terminal .xterm-rows>div').length>n,originalRows);
+  assert.ok(await focus());
+  assert.equal(await terminal.locator('.xterm-rows > div').first().innerText(),anchor);
+  await max.click();
+  await page.waitForFunction(n=>document.querySelectorAll('#terminal .xterm-rows>div').length===n,originalRows);
+  assert.equal(await terminal.locator('.xterm-rows > div').first().innerText(),anchor);
+  await send('echo "$CFIDE_LAYOUT_TEST"; stty size');
+  await shellOutput(new RegExp('kept\\s+'+originalRows+' \\d+\\s+\\/project #'));
+  await send('vi');
+  await shellOutput(/No file/);
+  await page.keyboard.type('ilayout test');
+  await shellOutput(/layout test/);
+  await max.click();
+  await page.waitForFunction(n=>document.querySelectorAll('#terminal .xterm-rows>div').length>n,originalRows);
+  assert.ok(await focus()&&await terminal.locator('.xterm.alternate').count());
+  await shellOutput(/layout test/);
+  await max.click();
+  await page.waitForFunction(n=>document.querySelectorAll('#terminal .xterm-rows>div').length===n,originalRows);
+  await page.keyboard.press('Escape');
+  await send(':q!');
+  await shellOutput(/\/project #\s*$/);
+  await send('echo "$CFIDE_LAYOUT_TEST"');
+  await shellOutput(/kept\s+\/project #/);
+  await page.locator('#shell').click();assert.deepEqual(errors,[]);
   await page.locator('#file-input').setInputFiles({name:'ask.c',mimeType:'text/plain',
     buffer:Buffer.from('#include <stdio.h>\nint main(void){char name[64];printf("Name? ");if(fgets(name,sizeof(name),stdin))printf("Hello %s",name);return 0;}')});
   await page.waitForFunction(()=>document.querySelector('#path').textContent==='ask.c');

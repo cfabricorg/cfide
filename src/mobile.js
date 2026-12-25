@@ -1,3 +1,4 @@
+import {revealPanel} from './layout.js';
 const $=id=>document.getElementById(id);
 const {body}=document, main=document.querySelector('main');
 const viewport=window.visualViewport;
@@ -31,6 +32,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')settings(false);});
 
 export function showPanel(view,split=body.classList.contains('split')){
   settings(false);
+  revealPanel(view);
   if(view==='files'||view==='work')split=false;
   else companion=view;
   body.dataset.view=view;
