@@ -37,6 +37,8 @@ jobs:
           CFABRIC: ${{ github.workspace }}/toolchain-source/cfabric
   vm-smoke:
     runs-on: ubuntu-latest
+    outputs:
+      manifest: ${{ steps.manifest.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -77,6 +79,8 @@ jobs:
           cp LICENSE /usr/share/common-licenses/{GPL-2,LGPL-2.1} dist/
           cp node_modules/wabt/LICENSE dist/WABT-LICENSE.txt
           node tests/vm-browser.mjs
+      - id: manifest
+        run: echo "digest=$(node scripts/pages-verify.mjs manifest dist "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'push' && !github.event.deleted && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
         with:
@@ -93,8 +97,14 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
       - id: deploy
         uses: actions/deploy-pages@v5
+      - name: Verify the deployed artifact
+        env:
+          PAGE_URL: ${{ steps.deploy.outputs.page_url }}
+          MANIFEST: ${{ needs.vm-smoke.outputs.manifest }}
+        run: node scripts/pages-verify.mjs verify "$PAGE_URL" "$MANIFEST"
 
   release:
     needs: [smoke, vm-smoke]

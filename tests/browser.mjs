@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {start} from '../server/main.mjs';
+import {zipSync} from 'fflate';
 await import('./auto-browser.mjs');
 import {desktopLayout,touchLayout} from './layout-browser.mjs';
 const cf=process.env.CFABRIC;if(!cf)throw Error('Set CFABRIC to a real compiler');
@@ -202,5 +203,29 @@ try {
   await page.keyboard.press('Escape');
   await page.keyboard.type('u');
   assert.match(await editor.innerText(),/^#include/);
+  // Real multifile build diagnostic on both desktop and touch-size layouts.
+  for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
+    const check=await browser.newPage({viewport,isMobile:viewport.width<500,hasTouch:viewport.width<500});
+    try{
+      check.on('pageerror',e=>errors.push(e.message));
+      await check.addInitScript(()=>localStorage.setItem('cfide.auto-build','false'));
+      await check.goto(page.url());
+      await check.waitForFunction(()=>document.querySelector('#backend').textContent.includes('Local compiler'));
+      await check.click('.brand');await check.click('#compiler-about summary');
+      assert.match(await check.locator('#compiler-local').innerText(),/cfabric \d/);
+      await check.keyboard.press('Escape');
+      const zip=zipSync({'start.ts':Buffer.from('import { broken } from "./lib/broken";\nconsole.log(broken());\n'),
+        'lib/broken.ts':Buffer.from('export function broken(): number {\nreturn missing;\n}\n')});
+      await check.locator('#file-input').setInputFiles({name:'diagnostics.zip',mimeType:'application/zip',buffer:Buffer.from(zip)});
+      await check.waitForFunction(()=>document.querySelector('#path').textContent==='start.ts');
+      await check.click('#build');
+      const diagnostic=check.getByRole('button',{name:/lib\/broken.ts:2 — .*missing/});
+      await diagnostic.waitFor({timeout:30000});
+      await diagnostic.click();
+      await check.waitForFunction(()=>document.querySelector('#path').textContent==='lib/broken.ts');
+      assert.match(await check.locator('.cm-activeLine').first().innerText(),/return missing/);
+      assert.equal(await check.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    }finally{await check.close();}
+  }
   assert.deepEqual(errors,[]);console.log('Browser smoke: real build/run, WAT/hex, import/persistence, mobile layout');
 } finally {await browser.close();await new Promise(ok=>server.close(ok));}

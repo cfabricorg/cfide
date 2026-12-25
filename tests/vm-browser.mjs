@@ -48,6 +48,12 @@ try {
   await page.click('.brand');await page.uncheck('#auto-build');await page.keyboard.press('Escape');
   assert.ok(await page.isVisible('#build'));
 
+  await page.click('.brand');await page.click('#compiler-about summary');
+  const identity=JSON.parse(await readFile(resolve(root,'toolchain/compiler.json'),'utf8'));
+  await page.waitForFunction(commit=>document.querySelector('#compiler-guest').textContent.includes(commit),identity.commit);
+  assert.match(await page.locator('#compiler-guest').innerText(),new RegExp(identity.version.replaceAll('.','\\.')));
+  assert.equal(await page.locator('#compiler-guest a').getAttribute('href'),'https://github.com/cfabricorg/cfabric/commit/'+identity.commit);
+  await page.keyboard.press('Escape');
   async function run(expected,target='wasm'){
     await page.locator('#clear').click();await page.locator('#target').selectOption(target);await page.locator('#run').click();
     await page.waitForFunction(()=>document.querySelector('#run').disabled,{},{timeout:10000});
@@ -120,7 +126,9 @@ try {
   await page.keyboard.type('r2 pdc');await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('reloc.printf'));
   await page.locator('#clear').click();await page.locator('#shell').click();await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Last build: /tmp/program'),{},{timeout:60000});
-  await page.locator('#terminal .xterm').click();await page.keyboard.type('r2 -v');await page.keyboard.press('Enter');
+  await page.locator('#terminal .xterm').click();await page.keyboard.type('cfabric --version');await page.keyboard.press('Enter');
+  await page.waitForFunction(version=>document.querySelector('#terminal').innerText.includes('cfabric '+version+' ('),identity.version,{timeout:15000});
+  await page.keyboard.type('r2 -v');await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('radare2 6.'),{},{timeout:15000});
   const terminal=page.locator('#terminal'),max=page.locator('[data-maximize=output]');
   const rows=()=>terminal.locator('.xterm-rows > div').count();
