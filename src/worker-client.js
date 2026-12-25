@@ -1,7 +1,7 @@
-export function workerCall(worker, message, signal, timeout=30000,onLog=()=>{},onInput) {
+export function workerCall(worker, message, signal, timeout=30000,onLog=()=>{},onInput,keepAlive=false) {
   return new Promise((resolve,reject)=>{
     let timer;
-    const finish=(error,value)=>{clearTimeout(timer);signal?.removeEventListener('abort',abort);worker.terminate();error?reject(error):resolve(value);};
+    const finish=(error,value)=>{clearTimeout(timer);signal?.removeEventListener('abort',abort);worker.onmessage=worker.onerror=null;if(error||!keepAlive)worker.terminate();error?reject(error):resolve(value);};
     const abort=()=>finish(Error('Stopped'));
     if(signal?.aborted) return abort();
     signal?.addEventListener('abort',abort,{once:true});

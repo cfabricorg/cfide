@@ -38,7 +38,7 @@ async function fetchAsset(url,compressed=false){
   const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
-let instance, shell=false, interactive=false, pending='';
+let instance, shell=false, interactive=false, pending='',nextBuild;
 const RUN_MARKER='\x1eCFIDE-RUN\x1f';
 let program=false,consolePending='';
 function consoleLog(text,flush=false){
@@ -81,14 +81,20 @@ self.onmessage=async({data})=>{
     else self.postMessage({log:'\r\nGuest input buffer full.\r\n'});
     return;
   }
-  if(instance)return;
+  if(instance){
+    if(data.action==='live-build'&&nextBuild)nextBuild(data);
+    return;
+  }
   try{
     const {base,path,run,files,rpc}=data;shell=data.action==='shell';
-    const preset=shell||rpc?null:resolveBuild(data);
+    const live=data.action==='live-build';
+    let preset=shell||rpc?null:resolveBuild(data);
+    if(live&&(preset.direct||run))throw Error('Live guest only builds artifacts');
     interactive=shell||(run&&preset?.os==='native');
     const url=new URL('tinyemu.js',base).href;
     const [{default:factory},bios,kernel,root]=await Promise.all([import(/* @vite-ignore */url),fetchAsset(new URL('bbl64.bin',base).href),fetchAsset(new URL('kernel-riscv64.bin',base).href),fetchAsset(new URL('root.img.gz',base).href,true)]);
-    let output='',prompt='',started=false,t0;
+    let output='',prompt='',started=false,t0,reply;
+    const command=live?'cfide-guest --live; rm -rf /tmp/cfide-* /var/analysis\n':'cfide-guest\n';
     instance=await factory({
       onConsole(bytes){output+=decoder.decode(bytes,{stream:true});},
       locateFile:name=>new URL(name,base).href
@@ -106,7 +112,7 @@ self.onmessage=async({data})=>{
           prompt+=output;
           if(prompt.includes('~ # ')){
             started=true;
-            input(shell?'cfide-guest && cd /project\n':'cfide-guest\n');
+            input(shell?'cfide-guest && cd /project\n':command);
             t0=performance.now();
             if(!shell&&interactive){input(pending);pending=null;}
           }
@@ -119,10 +125,12 @@ self.onmessage=async({data})=>{
             self.postMessage({ready:true});
           }
           prompt=prompt.slice(-24);
+        }else if(live){
+          prompt=(prompt+output).slice(-128);
         }
         output='';
       }
-      if(!shell&&started){
+      if(!shell&&started&&!reply){
         const view=new DataView(instance.HEAPU8.buffer,x,HEADER);
         if(view.getUint32(0)===0x43465231){ // CFR1
           consoleLog('',true);
@@ -133,18 +141,40 @@ self.onmessage=async({data})=>{
             self.postMessage({bytes},[bytes.buffer]);return;
           }
           if(!status&&preset.direct){self.postMessage({exit});return;}
-          if(status||!size||size>MAX_BYTES)throw Error('Guest build failed (status '+status+', compiler exit '+exit+')');
-          const end=x+HEADER+size,bytes=instance.HEAPU8.slice(x+HEADER,end);
-          checkArtifact(preset,bytes);
-          const length=view.getUint32(36,true);
-          const transcript=length&&length<=1048576?decoder.decode(instance.HEAPU8.subarray(end,end+length)):'';
-          const analysis=length<1048576||transcript.includes('\n__CFIDE_OPS__\n')?parseR2(transcript):{};
-          self.postMessage({...analysis,bytes,name:preset.os==='native'&&preset.runnable?'program.rv64':preset.name,
-            mode:'Emulated RV64 compiler → '+(preset.os==='native'?'RV64 · Linux':preset.arch+' · '+preset.os),guestWallMs:performance.now()-t0,
-            guestBuildMs:Number(view.getBigUint64(16,true))/1e6,
-            guestRunMs:run&&preset.os==='native'?Number(view.getBigUint64(24,true))/1e6:undefined,exit},[bytes.buffer]);
-          return;
+          if(status||!size||size>MAX_BYTES){
+            const error='Guest build failed (status '+status+', compiler exit '+exit+')';
+            if(!live)throw Error(error);
+            reply={failed:error};
+          }else{
+            const end=x+HEADER+size,bytes=instance.HEAPU8.slice(x+HEADER,end);
+            try{checkArtifact(preset,bytes);}catch(e){if(!live)throw e;reply={failed:e.message};}
+            const length=view.getUint32(36,true);
+            const transcript=length&&length<=1048576?decoder.decode(instance.HEAPU8.subarray(end,end+length)):'';
+            const analysis=length<1048576||transcript.includes('\n__CFIDE_OPS__\n')?parseR2(transcript):{};
+            reply=reply||{...analysis,bytes,name:preset.os==='native'&&preset.runnable?'program.rv64':preset.name,
+              mode:'Emulated RV64 compiler → '+(preset.os==='native'?'RV64 · Linux':preset.arch+' · '+preset.os),guestWallMs:performance.now()-t0,
+              guestBuildMs:Number(view.getBigUint64(16,true))/1e6,
+              guestRunMs:run&&preset.os==='native'?Number(view.getBigUint64(24,true))/1e6:undefined,exit};
+          }
+          if(!live){self.postMessage(reply,[reply.bytes.buffer]);return;}
         }
+      }
+      // Wait until the helper closed the disk and the cleanup command exited.
+      // Then park the emulator instead of continuously polling an idle guest.
+      if(live&&reply&&prompt.endsWith('~ # ')){
+        nextBuild=data=>{
+          nextBuild=null;
+          try{
+            preset=resolveBuild(data);
+            if(preset.direct||data.run)throw Error('Live guest only builds artifacts');
+            const disk=request(data.files,data.path,preset,false);
+            instance.HEAPU8.set(disk,x);
+            reply=null;prompt='';t0=performance.now();input(command);
+            step();
+          }catch(e){self.postMessage({error:e.message});}
+        };
+        self.postMessage(reply,reply.bytes?[reply.bytes.buffer]:[]);
+        return;
       }
       setTimeout(step,0);
     }catch(e){self.postMessage({error:e.message});}}

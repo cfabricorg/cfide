@@ -8,6 +8,8 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/resource.h>
+#include <sys/ioctl.h>
+#include <linux/fs.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -123,8 +125,13 @@ static int lsp(void){
     finish(0,(uint32_t)st.st_size,0,0,0);return 0;
 invalid: finish(1,0,0,0,0);return 1;
 }
-int main(void){
+int main(int argc,char **argv){
     disk=open("/dev/vdb",O_RDWR|O_SYNC);if(disk<0){perror("exchange disk");return 1;}
+    // A live request replaces the exchange disk from the emulator side while
+    // this process is not running. Drop Linux block-cache pages before reading.
+    if(argc==2&&!strcmp(argv[1],"--live")&&ioctl(disk,BLKFLSBUF,0)){
+        perror("exchange cache");finish(1,0,0,0,0);return 1;
+    }
     if(pread(disk,header,HDR,0)!=HDR)return 1;
     if(!memcmp(header,"CFL1",4))return lsp();
     if(!memcmp(header,"CFS1",4)){
