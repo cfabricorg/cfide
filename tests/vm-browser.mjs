@@ -138,8 +138,8 @@ try {
   await send('export CFIDE_LAYOUT_TEST=kept; seq 150');
   await shellOutput(/149\s+150\s+\/project #/);
   const originalRows=await rows();
-  const bar=terminal.locator('.scrollbar.vertical'),thumb=bar.locator('.slider');
-  const track=await bar.boundingBox(),handle=await thumb.boundingBox();
+  const desktopBar=terminal.locator('.scrollbar.vertical'),thumb=desktopBar.locator('.slider');
+  const track=await desktopBar.boundingBox(),handle=await thumb.boundingBox();
   const x=handle.x+handle.width/2;
   await page.mouse.move(x,handle.y+handle.height/2);
   await page.mouse.down();
