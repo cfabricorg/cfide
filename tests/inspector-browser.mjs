@@ -20,8 +20,9 @@ try{
     await page.route('**/api/build',r=>r.fulfill({json:response}));
     await page.goto(url);
     await page.waitForFunction(()=>document.querySelector('#backend').textContent.includes('Local compiler'));
-    await page.locator('#build').click();
+    assert.ok(await page.locator('#build').isHidden());
     await page.waitForFunction(()=>document.querySelector('#metrics').textContent.includes('Test fixture'));
+    if(mobile)await page.click('#panels [data-view=inspect]');
     await page.locator('[data-pane=asm]').click();
     await page.locator('#analysis button.offset').first().click();
     await page.getByRole('button',{name:'Show bytes',exact:true}).click();
