@@ -89,7 +89,7 @@ function open(path){
       })
     ]}));
   }else{
-    $('binary-preview').textContent=hex(data);
+    previewBinary();
     if(isWasm(data))inspectBinary(data,path);
   }
   renderTabs();renderTree();scheduleSave();
@@ -213,6 +213,24 @@ function setResult(value){
   }else if(canvas.width)canvas.width=0;
   renderAnalysis();
 }
+// Measure the pane itself, including when a split divider moves.
+function preview(id,getBytes){
+  const el=$(id),ctx=document.createElement('canvas').getContext('2d');
+  let columns;
+  function paint(force){
+    const bytes=getBytes();
+    if(!bytes||!el.clientWidth)return;
+    const style=getComputedStyle(el);
+    ctx.font=style.fontSize+' '+style.fontFamily;
+    const width=el.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+    const count=[16,8,4,2].find(n=>(11+4*n)*ctx.measureText('0').width<=width)||1;
+    if(force||columns!==count)el.textContent=hex(bytes,65536,columns=count);
+  }
+  new ResizeObserver(()=>paint(false)).observe(el);
+  return ()=>paint(true);
+}
+const previewBinary=preview('binary-preview',()=>files.get(active));
+const previewBytes=preview('analysis',()=>pane==='bytes'&&result?.bytes);
 const panes=[...document.querySelectorAll('[data-pane]')];
 function renderAnalysis(){
   const r=result;
@@ -238,7 +256,8 @@ function renderAnalysis(){
   for(const [key,value] of [['Mode',r.mode],['Exit',r.guestRunMs==null?undefined:r.exit],['Tool',r.tool],['Build',r.buildMs==null?null:r.buildMs.toFixed(2)+' ms'],['Guest build',r.guestBuildMs==null?null:r.guestBuildMs.toFixed(2)+' ms'],['Guest run',r.guestRunMs==null?null:r.guestRunMs.toFixed(2)+' ms'],['Guest request',r.guestWallMs==null?null:r.guestWallMs.toFixed(2)+' ms'],['Run',r.runMs==null?null:r.runMs.toFixed(3)+' ms'],['Binary',r.bytes?.length+' B'],['Instructions',r.instructions],['Exports',r.functions?.length]]){if(value==null)continue;const s=document.createElement('span');s.textContent=key+' · '+value;$('metrics').append(s);}
   const missing=r.tool==='r2'?'r2 found no function here. Try r2 /tmp/program in the Linux shell.':
     r.text?'This target emits text. Select a binary output for r2 analysis.':'No r2 analysis for this file.';
-  $('analysis').textContent=pane==='bytes'?hex(r.bytes):pane==='pseudo'?r.pseudo||missing:
+  if(pane==='bytes')return previewBytes();
+  $('analysis').textContent=pane==='pseudo'?r.pseudo||missing:
     pane==='afl'?r.afl:pane==='asm'?r.disassembly:r.wat||r.disassembly||missing;
 }
 for(const b of panes)b.onclick=()=>{pane=b.dataset.pane;renderAnalysis();};

@@ -20,3 +20,9 @@ test('duplicate ZIP names cannot silently overwrite project files',()=>{
 test('hex and Wasm inspection of a valid module',async()=>{
   const bytes=new Uint8Array([0,97,115,109,1,0,0,0]);assert.equal(isWasm(bytes),true);assert.match(hex(bytes),/00 61 73 6d/);assert.match(await wasmText(bytes),/\(module/);
 });
+test('compact hex lines keep offsets and ASCII aligned',()=>{
+  const [first,last]=hex(encoder.encode('1234567890'),9,8).split('\n');
+  assert.match(first,/^00000000  31 .*38  12345678$/);
+  assert.match(last,/^00000008  39 +9$/);
+  assert.equal(first.indexOf('12345678'),last.lastIndexOf('9'));
+});
