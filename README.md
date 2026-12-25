@@ -4,15 +4,23 @@
 
 A small browser project editor and CFabric playground, with a responsive split source/generated-code view. No account or hosted compilation service.
 
-[Open CF IDE](https://cfabricorg.github.io/cfide/) and press **Run** to compile the sample in your browser. The first build downloads about 17 MB of guest assets. Projects stay in this browser. Use **cf → Export project ZIP** to back them up.
+[Open CF IDE](https://cfabricorg.github.io/cfide/) to compile the sample automatically in your browser. Press **Run** to execute it. The first build downloads about 17 MB of guest assets. Projects stay in this browser. Use **cf → Export project ZIP** to back them up.
 
 ## On a phone
 
-Open the **cf** menu to set the terminal font size, enable Vim keys in the source editor, export a ZIP, or visit the compiler and IDE repositories. Settings persist in this browser. In Vi mode press **i** to insert, **Esc** for normal mode and **:w** to flush the local save.
+Open the **cf** menu to set the terminal font size, enable Vim keys in the source editor, toggle Auto-build, export a ZIP, or visit the compiler and IDE repositories. Settings persist in this browser. In Vi mode press **i** to insert, **Esc** for normal mode and **:w** to flush the local save.
 
 Use the bottom bar to switch between **Files**, **Editor**, **Inspect** and **Terminal**. Tap **Split** to keep the editor beside the inspector or terminal. Drag the divider to resize them, or rotate the phone for a side-by-side view. Tap the target at the top to change compiler settings.
 
 In **Terminal → Linux shell**, tap **Ctrl** once and then a letter, for example **C** to interrupt a command. **Esc** leaves insert mode in vi. **Tab** completes a command and **↑** recalls the previous one. The keyboard button hides or shows the phone keyboard without closing the shell.
+
+## Live builds
+
+**Auto-build** is enabled by default (under **Vi mode** in the **cf** menu). It compiles the active translation unit after 300 ms without edits, including changes to headers and other project files, or a target/flag change. Opening a dependency keeps the last selected source as the translation unit. The compiler does not execute the generated program; **Run** is always an explicit action. Turn Auto-build off to show the manual **Build** button.
+
+The inspector retains the last valid artifact and marks it stale until the current snapshot compiles successfully. The **Build** tab in the output panel shows the latest compiler output separately from program output. The inspector reports compiler process time (or emulated guest clock time) and end-to-end wall time, including the debounce, any pending build, VM startup/transfer and inspection. These are measurements, not estimated benchmark timings.
+
+The static deployment currently uses the RV64 Linux compiler in a Web Worker, not a direct Wasm build of CFabric itself. Live builds reuse one guest, with a clean project directory per request; the idle emulator is parked. Direct execution modes require **Run**. Opening the Linux/r2 shell or requesting guest CFLSP analysis pauses Auto-build, and manual Run or turning Auto-build off releases the background guest. If the reusable guest cannot start or times out, the UI explains how to return to manual Build without changing the saved preference. Native compiler builds through the local bridge do not start a guest. Large projects or slow guest analysis can still take time; a new edit supersedes an in-flight build rather than queuing all intermediate snapshots.
 
 ## Editor assistance
 
@@ -81,7 +89,7 @@ CFABRIC=/absolute/path/to/cfabric npm start
 # Open the printed 127.0.0.1 URL.
 ```
 
-Select a source file, choose a target and press **Build** or **Run**. Native execution is off by default; enable only for projects you trust with `npm start -- --allow-native-run`. The local bridge is not a sandbox: compiler includes, native programs and toolchain dependencies may access host resources as your user. Never expose the bridge on a public interface. It serves only loopback, checks origin/host and a per-launch session token, takes no arbitrary shell commands and builds snapshots in temporary directories. The project is saved in browser IndexedDB; ZIP export is a portable backup.
+Select a source file and choose a target. Live builds are on by default; disable Auto-build for manual **Build**, or press **Run** to execute. Native execution is off by default; enable only for projects you trust with `npm start -- --allow-native-run`. The local bridge is not a sandbox: compiler includes, native programs and toolchain dependencies may access host resources as your user. Never expose the bridge on a public interface. It serves only loopback, checks origin/host and a per-launch session token, takes no arbitrary shell commands and builds snapshots in temporary directories. The project is saved in browser IndexedDB; ZIP export is a portable backup.
 
 ## Cross-compiling and inspecting output
 
@@ -113,7 +121,7 @@ npm run build
 npx vite preview --host 127.0.0.1
 ```
 
-The prepare script checks the SHA-256 of Fabrice Bellard's upstream [RISC-V Linux disk image](https://bellard.org/tinyemu/diskimage-linux-riscv-2018-09-23.tar.gz), builds the compiler and VM from pinned sources, and injects the guest transport and a static RV64 radare2. It fetches the pinned radare2 sources by default. To reuse a dedicated checkout set `R2_SRC`, or supply a self-contained executable via `R2_RV64` and include its corresponding licenses and sources. Generated assets are deliberately not committed. The disk image includes Linux/BusyBox and other third-party software with separate licenses; comply with its GPL and other redistribution/source obligations before publishing the generated guest image. See the [upstream TinyEMU image sources and patches](https://bellard.org/tinyemu/) for provenance. The VM has no network or host filesystem bridge: project snapshots and returned artifacts use an in-memory block device. **Linux shell** opens an independent, ephemeral guest with a copy of the current artifact at `/tmp/program`. Changes there do not sync back to the editor. A build gets a clean guest each time, so first-start latency is not part of compiler timing.
+The prepare script checks the SHA-256 of Fabrice Bellard's upstream [RISC-V Linux disk image](https://bellard.org/tinyemu/diskimage-linux-riscv-2018-09-23.tar.gz), builds the compiler and VM from pinned sources, and injects the guest transport and a static RV64 radare2. It fetches the pinned radare2 sources by default. To reuse a dedicated checkout set `R2_SRC`, or supply a self-contained executable via `R2_RV64` and include its corresponding licenses and sources. Generated assets are deliberately not committed. The disk image includes Linux/BusyBox and other third-party software with separate licenses; comply with its GPL and other redistribution/source obligations before publishing the generated guest image. See the [upstream TinyEMU image sources and patches](https://bellard.org/tinyemu/) for provenance. The VM has no network or host filesystem bridge: project snapshots and returned artifacts use an in-memory block device. **Linux shell** opens an independent, ephemeral guest with a copy of the current artifact at `/tmp/program`. Changes there do not sync back to the editor. Each manual build/run gets a clean guest; live builds reuse a guest with a fresh project workspace. First-start latency is not part of compiler timing, but is included in end-to-end wall time.
 
 ## Implemented
 
@@ -135,6 +143,7 @@ With optional toolchain assets, the static build performs real compilation and r
 npm test                         # project/format tests, optionally integration
 CFABRIC=/path/to/cfabric npm test # real compiler integration tests
 npx playwright install chromium
+node tests/auto-browser.mjs      # deterministic live-build interaction test
 CFABRIC=/path/to/cfabric node tests/browser.mjs
 # After vm/prepare.sh and npm run build:
 node tests/vm-browser.mjs

@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {start} from '../server/main.mjs';
+await import('./auto-browser.mjs');
 const cf=process.env.CFABRIC;if(!cf)throw Error('Set CFABRIC to a real compiler');
 const server=await start({cf,allowNativeRun:true});
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
 try {
   const page=await browser.newPage({viewport:{width:1280,height:800}}), errors=[];
   page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>localStorage.setItem('cfide.auto-build','false'));
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.waitForFunction(()=>document.querySelector('#backend').textContent.includes('Local compiler'));
   const editor=page.locator('.cm-content');
@@ -43,13 +45,14 @@ try {
   await page.locator('#target').selectOption('native');await page.getByRole('button',{name:'Run',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#metrics').textContent.includes('Native compiler / host'));
   await page.locator('#target').selectOption('windows');
-  assert.equal(await page.locator('#download').isVisible(),false);
+  assert.ok(await page.locator('#download').isVisible());
+  assert.equal(await page.locator('#build-status').getAttribute('data-stale'),'true');
   assert.equal(await page.locator('#run').isDisabled(),true);
   await page.locator('#arch').selectOption('arm64');
   await page.locator('#format').selectOption('Object');
   assert.match(await page.locator('#invocation').innerText(),/--target=arm64-windows -c/);
   await page.locator('#build').click();
-  await page.locator('#download').waitFor();
+  await page.waitForFunction(()=>document.querySelector('#build-status').textContent==='Up to date');
   assert.match(await page.locator('#analysis').innerText(),/64 aa/);
   await page.locator('#target').selectOption('linux');
   await page.locator('#arch').selectOption('rv64');
@@ -58,7 +61,7 @@ try {
   await page.keyboard.press('Escape');
   assert.match(await page.locator('#invocation').innerText(),/--zbb/);
   await page.locator('#build').click();
-  await page.locator('#download').waitFor();
+  await page.waitForFunction(()=>document.querySelector('#build-status').textContent==='Up to date');
   if((await page.locator('#metrics').innerText()).includes('Tool · r2')){
     await page.click('[data-console=terminal]');
     await page.locator('#terminal .xterm').click();
@@ -69,7 +72,7 @@ try {
   await page.locator('#arch').selectOption('LLVM');
   await page.locator('[data-pane=code]').click();
   await page.locator('#build').click();
-  await page.locator('#download').waitFor();
+  await page.waitForFunction(()=>document.querySelector('#build-status').textContent==='Up to date');
   assert.match(await page.locator('#analysis').innerText(),/define .*@main/);
   await page.locator('#file-input').setInputFiles({name:'demo.py',mimeType:'text/plain',buffer:Buffer.from('def run():\n    return 42\n')});
   await page.waitForFunction(()=>document.querySelector('#path').textContent==='demo.py');

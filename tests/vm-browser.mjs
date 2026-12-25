@@ -26,6 +26,28 @@ try {
   const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`http://127.0.0.1:${server.address().port}${base}`);
   await page.waitForFunction(()=>document.querySelector('#backend').textContent.includes('RISC-V Linux'));
+  // Default live builds use the real compiler, reuse the same guest after
+  // editing, retain the previous artifact, and never run the program.
+  assert.ok(await page.isHidden('#build'));
+  await page.waitForFunction(()=>document.querySelector('#build-status').textContent==='Up to date',null,{timeout:120000});
+  assert.match(await page.locator('#metrics').innerText(),/Guest build.*ms/);
+  assert.match(await page.locator('#build-output').textContent(),/Booting reusable RISC-V Linux/);
+  assert.doesNotMatch(await page.locator('#program-output').textContent(),/Sum = 5050/);
+  const editor=page.locator('.cm-content');
+  await editor.focus();
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.insertText('invalid!\n');
+  assert.equal(await page.locator('#build-status').getAttribute('data-stale'),'true');
+  await page.waitForFunction(()=>document.querySelector('#build-status').textContent.includes('Build failed'),null,{timeout:120000});
+  assert.ok(await page.isVisible('#download'));
+  assert.doesNotMatch(await page.locator('#build-output').textContent(),/Booting reusable RISC-V Linux/);
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(()=>document.querySelector('#build-status').textContent==='Up to date',null,{timeout:120000});
+  assert.doesNotMatch(await page.locator('#build-output').textContent(),/Booting reusable RISC-V Linux/);
+  assert.ok(await editor.evaluate(el=>document.activeElement===el));
+  await page.click('.brand');await page.uncheck('#auto-build');await page.keyboard.press('Escape');
+  assert.ok(await page.isVisible('#build'));
+
   async function run(expected,target='wasm'){
     await page.locator('#clear').click();await page.locator('#target').selectOption(target);await page.locator('#run').click();
     await page.waitForFunction(()=>document.querySelector('#run').disabled,{},{timeout:10000});
@@ -88,7 +110,7 @@ try {
   await page.locator('#format').selectOption('Object');
   await page.locator('[data-pane=bytes]').click();
   await page.locator('#build').click();
-  await page.locator('#download').waitFor({timeout:120000});
+  await page.waitForFunction(()=>document.querySelector('#build-status').textContent==='Up to date',null,{timeout:120000});
   assert.match(await page.locator('#analysis').innerText(),/64 aa/);
   assert.match(await pane('code'),/mov x/);
   assert.match(await pane('pseudo'),/reloc.printf/);
@@ -115,11 +137,11 @@ try {
   await page.click('#run');
   await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('1, 4, 9, 16'),{},{timeout:60000});
   await page.waitForFunction(()=>!document.querySelector('#run').disabled);
-  assert.ok(await page.isHidden('#download'));
+  assert.equal(await page.locator('#build-status').getAttribute('data-stale'),'true');
   await page.selectOption('#examples','examples/scale.micro.py');
   assert.ok(await page.isDisabled('#run'));
   await page.click('#build');
-  await page.locator('#download').waitFor({timeout:60000});
+  await page.waitForFunction(()=>document.querySelector('#build-status').textContent==='Up to date',null,{timeout:120000});
   assert.match(await pane('code'),/module scale /);
   await page.selectOption('#examples','examples/mandelbrot.c');
   await page.click('#run');
@@ -141,6 +163,7 @@ try {
   assert.ok(app['manifest.toml']&&!app['cfide.xdc']);
   const phone=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
   phone.on('pageerror',e=>errors.push(e.message));
+  await phone.addInitScript(()=>localStorage.setItem('cfide.auto-build','false'));
   await phone.goto(page.url());
   assert.ok(await phone.locator('html[data-webxdc]').count());
   const tap=selector=>phone.locator(selector).tap();
