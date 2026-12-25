@@ -21,17 +21,10 @@ def wait_for(text):
         out.extend(os.read(master, 4096))
 
 try:
-    wait_for({
-        "stdin.py": b"Enter text, then EOF",
-        "stdin.ts": b"Enter a line:",
-        "line.c": b"Name? ",
-    }[name])
+    assert name == "line.c"
+    wait_for(b"Name? ")
     os.write(master, b"CF\n")
-    if name == "stdin.py":
-        # EOF at the beginning of a new canonical terminal line.
-        wait_for(b"CF\r\n")
-        os.write(master, b"\x04")
-    wait_for(b"Hello CF" if name == "line.c" else b"You typed:\r\nCF")
+    wait_for(b"Hello CF")
     assert proc.wait(timeout=10) == 0
 finally:
     if proc.poll() is None:

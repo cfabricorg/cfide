@@ -28,9 +28,9 @@ self.onmessage = async ({data:{action,bytes,preferred}}) => {
     const wasi_snapshot_preview1 = {proc_exit(code){exit=code; throw new Error('proc_exit');}};
     const imports = {env,wasi_snapshot_preview1};
     const requested=WebAssembly.Module.imports(module);
-    const interactive=requested.some(i=>i.module==='env'&&['read','getchar','fgets'].includes(i.name));
+    const interactive=requested.some(i=>i.module==='env'&&['read','getchar','fgets','fread'].includes(i.name));
     if(interactive){
-      if(!WebAssembly.Suspending||!WebAssembly.promising)throw Error('Interactive Wasm requires JavaScript Promise Integration (JSPI). Select RV64 guest (Native); the local HTTP bridge has no interactive stdin.');
+      if(!WebAssembly.Suspending||!WebAssembly.promising)throw Error('Interactive Wasm requires JavaScript Promise Integration (JSPI). C getchar/read can run in the RV64 guest; the TypeScript and Python Wasm input examples require JSPI.');
       let line=new Uint8Array(),eof=false;
       async function take(count){
         if(!count||eof)return new Uint8Array();
@@ -54,6 +54,50 @@ self.onmessage = async ({data:{action,bytes,preferred}}) => {
         new Uint8Array(instance.exports.memory.buffer,Number(ptr),chunk.length).set(chunk);
         return BigInt(chunk.length);
       });
+      // The Python frontend lowers open/read/close to libc imports. Support only
+      // stdin, not an arbitrary virtual filesystem or native Python interpreter.
+      if(requested.some(i=>i.module==='env'&&i.name==='fread')){
+        let open=false,allocated=0;
+        const limit=1024*1024;
+        function cstring(ptr){
+          const bytes=new Uint8Array(instance.exports.memory.buffer),start=Number(ptr);
+          if(start<0||start>=bytes.length)throw Error('Invalid stdin path');
+          const data=bytes.subarray(start,Math.min(start+256,bytes.length)),end=data.indexOf(0);
+          if(end<0)throw Error('Invalid stdin path');
+          return new TextDecoder().decode(data.subarray(0,end));
+        }
+        env.fopen=(path,mode)=>{
+          if(open||!['/dev/stdin','/proc/self/fd/0'].includes(cstring(path))||!['r','rb'].includes(cstring(mode)))
+            throw Error('Wasm fopen supports only one read-only stdin stream');
+          open=true;return 1n;
+        };
+        env.fclose=handle=>{
+          if(!open||handle!==1n)return -1n;
+          open=false;return 0n;
+        };
+        env.calloc=(count,size)=>{
+          const length=count*size;
+          if(count<0n||size<0n||length>BigInt(limit-allocated))throw Error('Wasm stdin allocation limit (1 MiB)');
+          // Grow outside the compiler's statically allocated memory. New pages
+          // are zeroed by WebAssembly; no fabricated pointer into guest data.
+          const memory=instance.exports.memory,ptr=memory.buffer.byteLength,pages=Math.ceil(Math.max(1,Number(length))/65536);
+          if(allocated+pages*65536>limit)throw Error('Wasm stdin allocation limit (1 MiB)');
+          memory.grow(pages);allocated+=pages*65536;return BigInt(ptr);
+        };
+        env.fread=new WebAssembly.Suspending(async(ptr,size,count,handle)=>{
+          if(!open||handle!==1n||size<0n||count<0n||ptr<0n||size*count>BigInt(limit)||
+              ptr+size*count>BigInt(instance.exports.memory.buffer.byteLength))throw Error('Invalid Wasm stdin read');
+          if(!size||!count)return 0n;
+          const length=Number(size*count);let read=0;
+          while(read<length){
+            const chunk=await take(length-read);
+            if(!chunk.length)break;
+            new Uint8Array(instance.exports.memory.buffer,Number(ptr)+read,chunk.length).set(chunk);
+            read+=chunk.length;
+          }
+          return BigInt(read)/size;
+        });
+      }
       env.fgets=new WebAssembly.Suspending(async(ptr,count)=>{
         if(count<2)return 0n;
         const chunk=await take(Number(count)-1);

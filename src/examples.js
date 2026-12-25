@@ -22,8 +22,8 @@ export function example(path){
   const name=path.split('/').at(-1),ext=name.slice(name.indexOf('.')+1);
   const micro=Object.hasOwn(microNames,ext);
   const label=micro?'Micro'+microNames[ext]:names[ext];
-  const target=targets.get((['line.c','stdin.py','stdin.ts'].includes(name)?'native/Host/Executable':presets[ext])||'wasm/wasm32/Module');
+  const target=targets.get((name==='line.c'?'native/Host/Executable':presets[ext])||'wasm/wasm32/Module');
   const interactive=['echo.c','read.c','line.c','stdin.py','stdin.ts'].includes(name);
   const group=interactive?'Interactive':graphics.includes(name)?'Graphics':micro?'Micro languages':'Languages';
-  return {path,name,group,label,target,interactive};
+  return {path,name,group,label,target,interactive, nativeFallback: ['echo.c','read.c'].includes(name)};
 }

@@ -299,6 +299,7 @@ function add(entries){
 const samples=defaultFiles();
 for(const [path,text] of Object.entries(import.meta.glob('../examples/*',{query:'?raw',import:'default',eager:true})))
   samples.set(path.slice(3),encoder.encode(text));
+const companions=new Map(Object.entries(import.meta.glob('../examples/stdio/*',{query:'?raw',import:'default',eager:true})).map(([path,text])=>[path.slice(3),encoder.encode(text)]));
 const choices=[...samples.keys()].map(example).sort((a,b)=>a.label.localeCompare(b.label));
 const featured=new Set(['main.c','examples/sum.ts','examples/sum.py','examples/mandelbrot.c']);
 for(const title of ['Featured','Interactive','Graphics','Languages','Micro languages']){
@@ -313,14 +314,23 @@ for(const title of ['Featured','Interactive','Graphics','Languages','Micro langu
 function loadExample(path){
   if(!samples.has(path))return;
   try{
-    const data=samples.get(path);
+    let data=samples.get(path);
+    const entries=[];
     let name=path;
     snapshot();
     for(let i=2;files.has(name)&&decoder.decode(files.get(name))!==decoder.decode(data);i++)
       name=path.replace(/(\.[^.]+)$/, '-'+i+'$1');
-    add([[name,data]]);
+    if(path==='examples/stdin.ts'){
+      const spec='examples/stdio/Stdio.ts',bytes=companions.get(spec);
+      let dependency=spec;
+      for(let i=2;files.has(dependency)&&decoder.decode(files.get(dependency))!==decoder.decode(bytes);i++)
+        dependency=spec.replace(/\.ts$/, '-'+i+'.ts');
+      if(dependency!==spec)data=encoder.encode(decoder.decode(data).replace('./stdio/Stdio.js','./'+dependency.slice('examples/'.length).replace(/\.ts$/,'.js')));
+      entries.push([dependency,bytes]);
+    }
+    add([[name,data],...entries]);
     const item=example(path);
-    const fallback=item.interactive&&item.target.os==='wasm'&&!WebAssembly.Suspending&&vmAvailable&&!backend;
+    const fallback=item.nativeFallback&&!WebAssembly.Suspending&&vmAvailable&&!backend;
     const {os,arch,format}=fallback?resolveBuild({target:'native'}):item.target;
     const choose=(id,value)=>{$(id).value=value;$(id).onchange();};
     choose('target',os);

@@ -1,11 +1,9 @@
-// Compiled for the Linux guest. Enter a line (up to 64 bytes).
-import fs from "node:fs";
-import { Buffer } from "node:buffer";
+import stdio from "./stdio/Stdio.js";
 
-console.log("Enter a line:");
-const fd = fs.openSync("/dev/stdin", "r");
-const buf = Buffer.alloc(64);
-const n = fs.readSync(fd, buf, { length: 64 });
-console.log("You typed:");
-console.log(buf.subarray(0, n).toString());
-fs.closeSync(fd);
+console.log("Enter a letter:");
+const code = stdio.getchar();
+if (code < 0) {
+    console.log("EOF");
+} else {
+    console.log("Character code: " + code);
+}

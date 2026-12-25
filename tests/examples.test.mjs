@@ -13,8 +13,9 @@ import {stdio} from '../src/stdio.js';
 
 const cf=process.env.CFABRIC;
 const files=defaultFiles();
-for(const name of await readdir('examples')){
-  const path='examples/'+name;
+for(const entry of await readdir('examples',{withFileTypes:true})){
+  if(!entry.isFile())continue;
+  const path='examples/'+entry.name;
   files.set(path,await readFile(path));
 }
 // CI builds CFabric from source. Check the real registry when updating the pin.
@@ -40,12 +41,13 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
     'cubes.chpl':'225','digits.php':'15','distance.mojo':'169','double.cpp':'256','energy.m':'10',
     'fibonacci.nim':'55','gcd.adb':'6','hypotenuse.fs':'25','mean.r':'20','odd.f90':'64',
     'pairs.jl':'28','powers.d':'243','product.cs':'120','sequence.bas':'15\n31\n63\n127\n255',
-    'sum.pas':'325','volume.odin':'343'};
+    'sum.pas':'325','volume.odin':'343','stdin.ts':'Enter a letter:\nCharacter code: 67',
+    'stdin.py':'Enter text, then EOF (Ctrl+D):\nYou typed:\nCF'};
   const buildOnly={'fib.lisp':'linux/x64/Object','triangle.v':'linux/x64/Object',
     'multiply.s':'linux/arm64/Object','savings.dyn':'linux/rv64/Object',
     'shared.native.wren':'native/Host/Native Wren object','scale.micro.py':'emit/FPGA/MicroPython Verilog'};
   const direct={'table.hc':'native/Host/Direct run','list.vm.wren':'native/Host/Wren VM'};
-  const native={'cube.tforth':'125','line.c':'Name? Hello CF','stdin.ts':'Enter a line:\nYou typed:\nCF','stdin.py':'Enter text, then EOF (Ctrl+D):\nYou typed:\nCF'};
+  const native={'cube.tforth':'125','line.c':'Name? Hello CF'};
   for(const [path,data] of files){
     const {name,target,label}=example(path);
     assert.ok(label&&target,path);
@@ -53,6 +55,7 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
     assert.equal(target.id,expectedTarget,path);
     assert.equal(target.runnable,!(name in buildOnly),path+' run/build classification');
     const request={path,files:[[path,Buffer.from(data).toString('base64')]],target:target.id,run:target.direct};
+    if(name==='stdin.ts')request.files.push(['examples/stdio/Stdio.ts',(await readFile('examples/stdio/Stdio.ts')).toString('base64')]);
     const result=await buildProject(request,{cf,r2:'missing-cfide-r2',allowNativeRun:true});
     if(target.direct){
       assert.equal(result.programOutput.trim(),name==='table.hc'?'1 times 7 = 7\n2 times 7 = 14\n3 times 7 = 21\n4 times 7 = 28':'1, 4, 9, 16',name);
@@ -83,6 +86,10 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
       const data=Uint8Array.from(input.splice(0,Number(len)),Number);
       new Uint8Array(instance.exports.memory.buffer,Number(ptr),data.length).set(data);return BigInt(data.length);
     }};
+    if(name==='stdin.py')Object.assign(env,{
+      fopen:()=>1n,calloc:()=>{const ptr=instance.exports.memory.buffer.byteLength;instance.exports.memory.grow(1);return BigInt(ptr);},
+      fread:(ptr)=>{new Uint8Array(instance.exports.memory.buffer,Number(ptr),3).set([67,70,10]);return 3n;},fclose:()=>0n
+    });
     let text='',colors=0;
     env.log=Math.log;
     env.sin=Math.sin;

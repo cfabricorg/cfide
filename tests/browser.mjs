@@ -143,6 +143,23 @@ try {
   await page.waitForFunction(()=>!document.querySelector('#run').disabled);
 
   await page.click('#panels [data-view=files]');
+  await page.selectOption('#examples','examples/stdin.ts');
+  await page.click('#run');
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Enter a letter:'));
+  await page.keyboard.type('A');await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Character code: 65')&&document.querySelector('#program-output').innerText.includes('main() → 0'));
+  await page.waitForFunction(()=>!document.querySelector('#run').disabled);
+  await page.click('#panels [data-view=files]');
+  await page.selectOption('#examples','examples/stdin.py');
+  await page.click('#run');
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Enter text, then EOF'));
+  await page.keyboard.type('Python stdin');await page.keyboard.press('Enter');
+  await page.locator('#program-eof').waitFor({state:'visible'});
+  await page.click('#program-eof');
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('You typed:')&&document.querySelector('#program-output').innerText.includes('Python stdin')&&document.querySelector('#program-output').innerText.includes('main() → 0'));
+  await page.waitForFunction(()=>!document.querySelector('#run').disabled);
+
+  await page.click('#panels [data-view=files]');
   const url='https://example.org/hello.pl';
   await page.route(url,r=>r.fulfill({body:'print 123;',headers:{'Access-Control-Allow-Origin':'*'}}));
   page.once('dialog',d=>d.accept(url));
