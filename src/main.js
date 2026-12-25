@@ -17,6 +17,7 @@ import {inspector} from './inspector.js';
 import {hex,isWasm} from './binary.js';
 import {resolveBuild} from './targets.js';
 import {example} from './examples.js';
+import {mergeProject,sameProject,sameBytes,encodeChanges} from './sync.js';
 import {compilerControls} from './controls.js';
 import {workerCall} from './worker-client.js';
 import {autoBuild} from './auto-build.js';
@@ -26,6 +27,7 @@ let files=defaultFiles(), tabs=['main.c'], active='main.c', db, result, pane='co
 const selection=compilerControls(()=>isWasm(files.get(active))?controls():invalidate());
 let inspection,r2Result,dirty=false,lspTask,lspTimer,entry='main.c',revision=0,resultRevision=-1,ready=false,buildError='',manualRun=false;
 let liveWorker,liveController,liveUnavailable=false;
+let shellBase,shellSyncReady=false,shellSyncPending,syncCounter=0,syncBusy=false;
 const vmBase=new URL('./toolchain/',document.baseURI).href;
 function vmWorker(){return new Worker(new URL('./vm-worker.js',import.meta.url),{type:'module'});}
 function setting(id,fallback,apply){
@@ -62,6 +64,7 @@ function showConsole(view){
     $('keys').hidden=!shellWorker||view!=='terminal';
   }
   $('shell').hidden=view!=='terminal';
+  $('sync-shell').hidden=view!=='terminal'||!shellWorker;
   $('program-eof').hidden=view!=='program'||(!stdin&&!guestInput);
   $('return-terminal').hidden=view!=='terminal'||pane!=='r2';
   if(view==='program')fitProgram();
@@ -669,6 +672,7 @@ function controls() {
   $('run').title=canRun?'':t.os==='native'&&t.runnable?'Native execution requires --allow-native-run':'Cross targets are build-only';
   $('stop').disabled=!job;
   $('shell').disabled=!vmAvailable;
+  $('sync-shell').disabled=!shellSyncReady||syncBusy;
   $('program-eof').hidden=consoleView!=='program'||(!stdin&&!guestInput);
   const source='./'+(path||'source');
   $('invocation').textContent=wasmFile?'Imported WebAssembly':[
@@ -831,6 +835,9 @@ $('clear').onclick=()=>{
 };
 function closeShell(){
   shellWorker?.terminate();shellWorker=r2Result=null;
+  shellSyncPending?.reject(Error('Linux shell closed'));shellSyncPending=null;
+  shellBase=null;shellSyncReady=false;syncBusy=false;
+  $('sync-shell').hidden=true;$('sync-shell').textContent='Sync';
   if(pane==='r2')showAnalysis('code');
   $('keys').hidden=true;
   $('shell').textContent='Linux shell';
@@ -843,17 +850,68 @@ function startShell(){
   showConsole('terminal');
   command='';term.writeln('\r\nBooting isolated RISC-V Linux…');
   const worker=shellWorker=vmWorker();
-  $('shell').textContent='Close shell';controls();scheduleLsp();
+  shellBase=new Map(snapshot());
+  $('shell').textContent='Close shell';$('sync-shell').hidden=false;
+  $('sync-shell').title='Waiting for guest sync support';controls();scheduleLsp();
   $('keys').hidden=false;
   if($('keys').clientWidth)term.focus();
   worker.onerror=e=>{log(e.message);closeShell();};
   worker.onmessage=({data})=>{
+    if(data.syncAvailable){
+      shellSyncReady=true;$('sync-shell').title='Synchronize editor and Linux /project';controls();return;
+    }
+    if(data.sync!==undefined){
+      if(shellSyncPending?.id===data.sync){
+        const {resolve,reject}=shellSyncPending;shellSyncPending=null;
+        if(data.error)reject(Error(data.error));else resolve(data.files);
+      }
+      return;
+    }
     if(data.ready)resizeShell();
     if(data.log!==undefined)term.write(data.log);
     if(data.error){log(data.error);closeShell();}
   };
-  worker.postMessage({action:'shell',base:vmBase,files:snapshot(),artifact:result?.bytes});
+  worker.postMessage({action:'shell',base:vmBase,files:shellBase,artifact:result?.bytes});
 }
+function syncRpc(worker,action,changes){
+  return new Promise((resolve,reject)=>{
+    const id=++syncCounter;
+    shellSyncPending={id,resolve,reject};
+    worker.postMessage({action,id,changes});
+  });
+}
+$('sync-shell').onclick=async()=>{
+  if(!shellSyncReady||syncBusy)return;
+  const worker=shellWorker;
+  syncBusy=true;$('sync-shell').textContent='Sync…';controls();
+  try{
+    const guest=await syncRpc(worker,'sync-pull');
+    if(worker!==shellWorker)return;
+    const local=new Map(snapshot());
+    const {merged,conflicts}=mergeProject(shellBase,local,guest);
+    if(conflicts.length)throw Error('Both sides changed these files: '+conflicts.join(', ')+'. Resolve manually before syncing.');
+    const actual=sameProject(guest,merged)?guest:await syncRpc(worker,'sync-push',encodeChanges(guest,merged));
+    if(worker!==shellWorker)return;
+    if(!sameProject(actual,merged))throw Error('Guest changed during synchronization. Retry.');
+    if(!sameProject(local,snapshot()))throw Error('Editor changed during synchronization. Retry; no local edits were replaced.');
+    shellBase=new Map(merged);
+    if(!sameProject(local,merged)){
+      const previous=active;
+      files=merged;tabs=tabs.filter(p=>files.has(p));
+      if(previous&&files.has(previous)&&!sameBytes(local.get(previous),files.get(previous)))open(previous,true);
+      else if(previous&&!files.has(previous)){
+        if(tabs.length||files.size)open(tabs.at(-1)||files.keys().next().value,true);
+        else close(previous);
+      }else {invalidate();renderTree();renderTabs();scheduleSave();scheduleLsp();}
+    }
+    $('file-status').textContent='Editor and /project synchronized.';
+    $('sync-shell').title='Synchronized — click to sync again';
+  }catch(e){
+    if(worker===shellWorker){$('file-status').textContent=e.message;alert(e.message);}
+  }finally{
+    if(worker===shellWorker){syncBusy=false;$('sync-shell').textContent='Sync';controls();}
+  }
+};
 function queryR2(cmd) {
   if(!result)return log('Build an object or executable first.');
   const output=cmd==='afl'?result.afl:cmd==='pdc'||cmd==='pdco'?result.pseudo:result.tool==='r2'?result.disassembly:null;

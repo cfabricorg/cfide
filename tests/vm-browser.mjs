@@ -177,6 +177,28 @@ try {
   await shellOutput(/\/project #\s*$/);
   await send('echo "$CFIDE_LAYOUT_TEST"');
   await shellOutput(/kept\s+\/project #/);
+  await page.waitForFunction(()=>!document.querySelector('#sync-shell').disabled,null,{timeout:30000});
+  await send('printf guest > guest-sync.txt');
+  await shellOutput(/\/project #\s*$/);
+  await page.locator('#sync-shell').click();
+  await page.waitForFunction(()=>document.querySelector('#file-status').textContent.includes('synchronized'));
+  await page.waitForFunction(()=>document.querySelector('#tree [aria-label="guest-sync.txt"]'));
+  await page.locator('#file-input').setInputFiles({name:'editor-sync.txt',mimeType:'text/plain',buffer:Buffer.from('editor')});
+  await page.locator('#sync-shell').click();
+  await page.waitForFunction(()=>document.querySelector('#file-status').textContent.includes('synchronized'));
+  await terminal.locator('.xterm').click();
+  await send('cat editor-sync.txt; echo :$CFIDE_LAYOUT_TEST');
+  await shellOutput(/editor:kept/);
+  // Both sides modify the same file: report it without choosing a winner.
+  await send('printf guest-conflict > editor-sync.txt');
+  await shellOutput(/\/project #\s*$/);
+  page.once('dialog',d=>d.accept());
+  await page.locator('#file-input').setInputFiles({name:'editor-sync.txt',mimeType:'text/plain',buffer:Buffer.from('local-conflict')});
+  await page.waitForFunction(()=>document.querySelector('.cm-content').textContent.includes('local-conflict'));
+  const dialog=page.waitForEvent('dialog').then(async conflict=>{assert.match(conflict.message(),/Both sides changed.*editor-sync.txt/);await conflict.accept();});
+  await page.locator('#sync-shell').click();await dialog;
+  await terminal.locator('.xterm').click();await send('cat editor-sync.txt; echo :$CFIDE_LAYOUT_TEST');
+  await shellOutput(/guest-conflict:kept/);
   await page.locator('#shell').click();assert.deepEqual(errors,[]);
   await page.locator('#file-input').setInputFiles({name:'ask.c',mimeType:'text/plain',
     buffer:Buffer.from('#include <stdio.h>\nint main(void){char name[64];printf("Name? ");if(fgets(name,sizeof(name),stdin))printf("Hello %s",name);return 0;}')});
@@ -319,6 +341,13 @@ try {
   await phone.keyboard.type('cat session.txt');
   await phone.keyboard.press('Enter');
   await output(/\npreserved\s+\/project #/);
+  await phone.waitForFunction(()=>!document.querySelector('#sync-shell').disabled,null,{timeout:30000});
+  await tap('#sync-shell');
+  await phone.waitForFunction(()=>document.querySelector('#file-status').textContent.includes('synchronized'));
+  await tap('#panels [data-view=files]');
+  await tap('#tree [aria-label="session.txt"]');
+  assert.match(await phone.innerText('#editor'),/preserved/);
+
   assert.deepEqual(errors,[]);
   console.log('Touch workspace: rotation, keyboard viewport, Linux rows, history, Ctrl+C and vi Escape');
 } finally {await browser.close();await new Promise(ok=>server.close(ok));}

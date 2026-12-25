@@ -45,19 +45,29 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # The immutable guest image is expensive (cross compiler, radare2,
+      # TinyEMU, Emscripten). Reuse it only for identical build inputs.
+      - uses: actions/cache/restore@v4
+        id: guest-cache
+        with:
+          path: public/toolchain
+          key: guest-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vm/**', 'src/targets.js', '.github/workflows/ci.yml') }}
       - uses: actions/checkout@v4
+        if: steps.guest-cache.outputs.cache-hit != 'true'
         with:
           repository: cfabricorg/cfabric
           ref: a8722ab72f755da1eb50425e1e6844aff25b2ee9
           path: toolchain-source
           persist-credentials: false
       - uses: actions/checkout@v4
+        if: steps.guest-cache.outputs.cache-hit != 'true'
         with:
           repository: fernandotcl/TinyEMU
           ref: 56ba49be40a3d24b65bcb3ec2180f2bdddd7b0c3
           path: tinyemu-source
           persist-credentials: false
-      - run: |
+      - if: steps.guest-cache.outputs.cache-hit != 'true'
+        run: |
           sudo apt-get update
           sudo apt-get install -y e2fsprogs
           git clone --depth 1 --branch 4.0.22 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
@@ -68,14 +78,21 @@ jobs:
           curl --fail --location --retry 2 "https://toolchains.bootlin.com/downloads/releases/toolchains/riscv64-lp64d/tarballs/$name.tar.bz2" -o "$name.tar.bz2"
           echo "3caf08a0fa2447698a4fb51d61c0af9fcfda0c6245509bb00499309ee09cf422  $name.tar.bz2" | sha256sum -c -
           tar -xjf "$name.tar.bz2"
-      - run: |
+      - if: steps.guest-cache.outputs.cache-hit != 'true'
+        run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           export CFABRIC_SRC="$GITHUB_WORKSPACE/toolchain-source" TINYEMU_SRC="$GITHUB_WORKSPACE/tinyemu-source"
           export CROSS_CC="$RUNNER_TEMP/riscv64-lp64d--glibc--stable-2024.02-1/bin/riscv64-linux-gcc"
           sh vm/prepare.sh
-          npm ci
-          npm run build
-          npx playwright install --with-deps chromium
+      - uses: actions/cache/save@v4
+        if: steps.guest-cache.outputs.cache-hit != 'true'
+        with:
+          path: public/toolchain
+          key: ${{ steps.guest-cache.outputs.cache-primary-key }}
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: |
           cp LICENSE /usr/share/common-licenses/{GPL-2,LGPL-2.1} dist/
           cp node_modules/wabt/LICENSE dist/WABT-LICENSE.txt
           node tests/vm-browser.mjs

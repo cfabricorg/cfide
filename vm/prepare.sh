@@ -14,7 +14,7 @@ TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 make -C "$CFABRIC_SRC" -j"${JOBS:-4}" CC="$CROSS_CC" CHECKED_C=0 CF_RT_HTTP=0 LDFLAGS='-static -lm -ldl' cfabric
 make -C "$CFABRIC_SRC" CC="$CROSS_CC" CFPKG_CFLAGS='-Os -Wall -Wextra -std=c99 -Itools/cfpkg -static' cfpkg
 node "$ROOT/vm/targets.mjs" > "$TMP/targets.h"
-"$CROSS_CC" -Os -static -I"$TMP" "$ROOT/vm/guest.c" -o "$TMP/cfide-guest"
+"$CROSS_CC" -Os -static -I"$TMP" "$ROOT/vm/guest.c" "$ROOT/vm/sync.c" -o "$TMP/cfide-guest"
 cp "$CFABRIC_SRC/cfabric" "$TMP/cfabric"
 cp "$CFABRIC_SRC/cfpkg" "$TMP/cfpkg"
 # Download the original archive unless a verified local copy is supplied.

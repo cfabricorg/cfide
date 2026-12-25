@@ -1,13 +1,14 @@
 import {validate, encoder, MAX_BYTES} from './project.js';
 import {resolveBuild,checkArtifact} from './targets.js';
 import {parseR2} from './r2.js';
+import {decodeSnapshot,SYNC_DISK} from './sync.js';
 const HEADER=512, EXCHANGE=20*1024*1024;
 const decoder=new TextDecoder();
 function request(files,path,preset,run,artifact,rpc){
   validate(files);
   const size=(rpc||artifact)?.length||0;
   if(size>MAX_BYTES)throw Error('Guest artifact exceeds 16 MiB');
-  const bytes=new Uint8Array(EXCHANGE+Math.ceil(size/512)*512), view=new DataView(bytes.buffer);
+  const bytes=new Uint8Array(!preset&&!rpc?SYNC_DISK:EXCHANGE+Math.ceil(size/512)*512), view=new DataView(bytes.buffer);
   bytes.set(encoder.encode(rpc?'CFL1':preset?'CFQ2':'CFS1'));
   view.setUint32(4,preset?preset.mask:size,true);
   view.setUint32(8,+(run&&preset?.os==='native'),true);
@@ -38,7 +39,7 @@ async function fetchAsset(url,compressed=false){
   const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
-let instance, shell=false, interactive=false, pending='',nextBuild;
+let instance, shell=false, interactive=false, pending='',nextBuild,syncRequest;
 const RUN_MARKER='\x1eCFIDE-RUN\x1f';
 let program=false,consolePending='';
 function consoleLog(text,flush=false){
@@ -70,6 +71,10 @@ function input(text){
   self.postMessage({log:'\r\nGuest input buffer full.\r\n'});
 }
 self.onmessage=async({data})=>{
+  if(data.action==='sync-pull'||data.action==='sync-push'){
+    if(syncRequest)syncRequest(data);else self.postMessage({sync:data.id,error:'Guest synchronization unavailable'});
+    return;
+  }
   if(data.resize){
     if(instance&&shell)instance._cfvm_resize?.(data.resize.cols,data.resize.rows);
     return;
@@ -103,6 +108,41 @@ self.onmessage=async({data})=>{
     const disk=request(files,path,preset,run,data.artifact,rpc);
     const b=alloc(bios),k=alloc(kernel),r=alloc(root),x=alloc(disk);
     if(instance._cfvm_start(b,bios.length,k,kernel.length,r,root.length,x,disk.length))throw Error('Guest boot failed');instance._free(b);instance._free(k);
+    let syncing, syncAvailable=false;
+    const syncHeader=()=>new DataView(instance.HEAPU8.buffer,x,HEADER);
+    function pollSync(){
+      const view=syncHeader(),magic=view.getUint32(0);
+      if(!syncAvailable&&magic===0x43465352){ // CFSR
+        syncAvailable=true;self.postMessage({syncAvailable:true});
+        syncRequest=({action,id,changes})=>{
+          if(syncing){self.postMessage({sync:id,error:'A sync is already running'});return;}
+          if(changes&&(changes.bytes.length>SYNC_DISK-HEADER||changes.count>1024)){
+            self.postMessage({sync:id,error:'Sync request too large'});return;
+          }
+          if(changes)instance.HEAPU8.set(changes.bytes,x+HEADER);
+          const header=syncHeader();
+          header.setUint32(4,id,true);header.setUint32(8,changes?.count||0,true);
+          header.setUint32(0,action==='sync-pull'?0x43465031:0x43465032);
+          syncing={id,t0:performance.now()};
+        };
+      }
+      if(!syncing)return;
+      if(magic===0x43465052&&view.getUint32(4,true)===syncing.id){ // CFPR
+        const {id}=syncing;syncing=null;
+        try{
+          if(view.getUint32(8,true))throw Error('Guest changed during sync, or unsupported project files/limits. Retry after checking /project.');
+          const count=view.getUint32(12,true),size=view.getUint32(16,true);
+          if(size>SYNC_DISK-HEADER)throw Error('Invalid guest sync response');
+          const files=decodeSnapshot(instance.HEAPU8.subarray(x+HEADER,x+HEADER+size),count);
+          self.postMessage({sync:id,files});
+        }catch(e){self.postMessage({sync:id,error:e.message});}
+      }else if(!syncing.timedOut&&performance.now()-syncing.t0>30000){
+        // Keep the reservation until the guest acknowledges; do not overwrite
+        // a request that may still be reading the exchange disk.
+        syncing.timedOut=true;
+        self.postMessage({sync:syncing.id,error:'Guest sync timed out; wait for the guest or retry later.'});
+      }
+    }
     function step(){try{
       instance._cfvm_step();
       if(output){
@@ -130,6 +170,7 @@ self.onmessage=async({data})=>{
         }
         output='';
       }
+      if(shell)pollSync();
       if(!shell&&started&&!reply){
         const view=new DataView(instance.HEAPU8.buffer,x,HEADER);
         if(view.getUint32(0)===0x43465231){ // CFR1

@@ -17,6 +17,7 @@
 #define LIMIT (16u*1024*1024)
 #define FILES 1024
 #define HDR 512
+void cfide_sync_loop(int disk,int root,int block_device);
 static int disk;
 static uint32_t analysis_size;
 #define LSP_LIMIT (8u*1024*1024)
@@ -143,6 +144,17 @@ int main(int argc,char **argv){
         }
         puts("Editor snapshot: /project");
         if(size)puts("Last build: /tmp/program");
+        int root=open("/project",O_RDONLY|O_DIRECTORY|O_NOFOLLOW);
+        pid_t sync=root>=0?fork():-1;
+        if(sync==0){
+            setsid();
+            int devnull=open("/dev/null",O_RDWR);
+            if(devnull>=0){dup2(devnull,STDIN_FILENO);dup2(devnull,STDOUT_FILENO);dup2(devnull,STDERR_FILENO);if(devnull>2)close(devnull);}
+            cfide_sync_loop(disk,root,1);_exit(0);
+        }
+        if(root>=0)close(root);
+        if(sync<0)puts("Project synchronization unavailable");
+        close(disk);
         return 0;
     }
     if(memcmp(header,"CFQ2",4)){finish(1,0,0,0,0);return 1;}
