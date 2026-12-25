@@ -8,7 +8,14 @@
 </head>
 <body data-view="work">
 <header>
-  <div class="brand"><span class="mark">cf</span> <span>IDE</span></div>
+  <button class="brand" popovertarget="menu" aria-label="CF IDE menu"><span class="mark">cf</span><span>IDE</span> ≡</button>
+  <div id="menu" popover>
+    <label>Terminal font <select id="font-size" aria-label="Terminal font size"></select></label>
+    <label>Vi mode <input id="vi" type="checkbox"></label>
+    <button id="export">Export project ZIP</button>
+    <a href="https://github.com/cfabricorg/cfabric" target="_blank" rel="noopener">CFabric compiler ↗</a>
+    <a href="https://github.com/cfabricorg/cfide" target="_blank" rel="noopener">CF IDE source ↗</a>
+  </div>
   <button id="toggle-files" aria-controls="files" aria-expanded="true">Files</button>
   <button id="configure" aria-controls="settings" aria-expanded="false" aria-label="Compiler settings"><span></span> ▾</button>
   <div id="settings">
@@ -30,7 +37,7 @@
 <main>
   <aside id="files">
     <div class="panel-title">Project <button id="new-file" aria-label="New file">+</button></div>
-    <div class="file-actions"><button id="import">Import</button><button id="url" title="Import HTTPS file or ZIP">URL</button><button id="export">ZIP</button><input id="file-input" type="file" multiple hidden></div>
+    <div class="file-actions"><button id="import">Import</button><button id="url" title="Import HTTPS file or ZIP">URL</button><input id="file-input" type="file" multiple hidden></div>
     <select id="examples" aria-label="Open example"><option value="">Examples…</option></select>
     <div id="tree" aria-label="Project files"></div>
     <p class="hint" id="file-status" role="status">Drop source files or a ZIP here.</p>

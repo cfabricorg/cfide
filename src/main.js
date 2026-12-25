@@ -1,5 +1,6 @@
 import {EditorView, basicSetup} from 'codemirror';
-import {EditorState} from '@codemirror/state';
+import {vim,Vim} from '@replit/codemirror-vim';
+import {EditorState,Compartment} from '@codemirror/state';
 import {HighlightStyle, syntaxHighlighting} from '@codemirror/language';
 import {tags} from '@lezer/highlight';
 import {cpp} from '@codemirror/lang-cpp';
@@ -22,7 +23,24 @@ const selection=compilerControls(()=>isWasm(files.get(active))?controls():invali
 let inspection,dirty=false;
 const vmBase=new URL('./toolchain/',document.baseURI).href;
 function vmWorker(){return new Worker(new URL('./vm-worker.js',import.meta.url),{type:'module'});}
-const term=new Terminal({convertEol:true, fontSize:matchMedia('(pointer:coarse)').matches?13:12,theme:{background:'#101619',foreground:'#e4ecec',cursor:'#9ee3a8'}});
+function setting(id,fallback,apply){
+  const el=$(id),check=el.type==='checkbox';
+  let value=String(fallback);
+  try{value=localStorage.getItem('cfide.'+id)??value;}catch{}
+  if(check)el.checked=value==='true';
+  else el.value=[...el.options].some(o=>o.value===value)?value:String(fallback);
+  el.onchange=()=>{
+    try{localStorage.setItem('cfide.'+id,check?el.checked:el.value);}catch{}
+    apply();
+  };
+  return el;
+}
+for(let n=9;n<=22;n++)$('font-size').append(new Option(n+' px',n));
+const font=setting('font-size',matchMedia('(max-width:760px)').matches?11:12,()=>{
+  term.options.fontSize=Number(font.value);
+  if($('terminal').clientWidth)fit.fit();
+});
+const term=new Terminal({convertEol:true,fontSize:Number(font.value),theme:{background:'#101619',foreground:'#e4ecec',cursor:'#9ee3a8'}});
 const fit=new FitAddon(); term.loadAddon(fit); term.open($('terminal'));
 const shellInput=shellKeys(term);
 new ResizeObserver(()=>{if($('terminal').clientWidth)fit.fit();}).observe($('terminal'));
@@ -60,6 +78,9 @@ function mode(path){if(/\.(ts|tsx|js|jsx)$/.test(path))return javascript({typesc
 const highlight=syntaxHighlighting(HighlightStyle.define([{tag:[tags.keyword,tags.operatorKeyword],color:'#e4a6e9'},{tag:[tags.typeName,tags.standard(tags.name)],color:'#91d9d5'},{tag:[tags.number,tags.bool,tags.atom],color:'#f4c38d'},{tag:[tags.string,tags.regexp],color:'#b8e4a1'},{tag:[tags.function(tags.variableName),tags.definition(tags.variableName)],color:'#a9c8ff'},{tag:tags.comment,color:'#95a9a9',fontStyle:'italic'}]));
 const theme=EditorView.theme({'&':{backgroundColor:'#171e22',color:'#e4ecec'},'.cm-gutters':{backgroundColor:'#171e22',color:'#789095'},'.cm-activeLine':{backgroundColor:'#ffffff0a'},'.cm-activeLineGutter':{backgroundColor:'#ffffff0a'},'.cm-cursor':{borderLeftColor:'#9ee3a8'},'.cm-selectionBackground':{background:'#354c4a'}},{dark:true});
 const editor=new EditorView({parent:$('editor')});
+const keys=new Compartment();
+const vi=setting('vi',false,()=>editor.dispatch({effects:keys.reconfigure(vi.checked?vim():[])}));
+Vim.defineEx('write','w',flushSave);
 function button(text, fn, label){const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(label)b.setAttribute('aria-label',label);return b;}
 function selectFile(path){
   if(path!==active)open(path);
@@ -79,7 +100,7 @@ function open(path){
   $('binary-preview').hidden=text;
   if(text){
     editor.setState(EditorState.create({doc:decoder.decode(data),extensions:[
-      basicSetup,theme,highlight,mode(path),
+      keys.of(vi.checked?vim():[]),basicSetup,theme,highlight,mode(path),
       EditorView.contentAttributes.of({autocorrect:'off',autocapitalize:'off'}),
       EditorView.updateListener.of(u=>{
         if(!u.docChanged)return;
@@ -196,7 +217,7 @@ $('url').onclick=async()=>{
   finally{$('url').disabled=false;}
 };
 function download(name,data,type='application/octet-stream'){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-$('import').onclick=()=>$('file-input').click();$('file-input').onchange=e=>{importFiles([...e.target.files]);e.target.value='';};$('export').onclick=()=>{try{download('cfide-project.zip',pack(snapshot()),'application/zip');}catch(e){fileError(e);}};
+$('import').onclick=()=>$('file-input').click();$('file-input').onchange=e=>{importFiles([...e.target.files]);e.target.value='';};$('export').onclick=()=>{$('menu').hidePopover();try{download('cfide-project.zip',pack(snapshot()),'application/zip');}catch(e){fileError(e);}};
 $('new-file').onclick=()=>{const name=prompt('Project-relative path','new.c');if(name===null)return;try{if(!validPath(name)||files.has(name))throw Error('Invalid or already existing file path');add([[name,new Uint8Array()]]);}catch(e){fileError(e);}};
 for(const type of ['dragenter','dragover'])$('files').addEventListener(type,e=>{e.preventDefault();$('files').classList.add('dragover');});for(const type of ['dragleave','drop'])$('files').addEventListener(type,e=>{e.preventDefault();$('files').classList.remove('dragover');if(type==='drop')importFiles([...e.dataTransfer.files]);});document.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();});document.addEventListener('drop',e=>{if(!$('files').contains(e.target)&&e.dataTransfer.files.length){e.preventDefault();importFiles([...e.dataTransfer.files]);}});
 $('toggle-files').onclick=()=>{const hidden=document.querySelector('main').classList.toggle('files-hidden');$('toggle-files').setAttribute('aria-expanded',String(!hidden));};

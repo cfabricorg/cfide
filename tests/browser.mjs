@@ -104,5 +104,20 @@ try {
   await page.locator('#panels [data-view=inspect]').click();
   assert.ok(await page.locator('#download').isVisible());
   assert.match(await page.locator('#metrics').innerText(),/8 B/);
+  await page.click('.brand');
+  await page.selectOption('#font-size','10');
+  await page.check('#vi');
+  await page.reload();
+  await page.click('.brand');
+  assert.equal(await page.inputValue('#font-size'),'10');
+  assert.ok(await page.isChecked('#vi'));
+  await page.keyboard.press('Escape');
+  await page.click('#panels [data-view=files]');
+  await page.click('#tree [aria-label="main.c"]');
+  await editor.focus();
+  await page.keyboard.type('iTEST');
+  await page.keyboard.press('Escape');
+  await page.keyboard.type('u');
+  assert.match(await editor.innerText(),/^#include/);
   assert.deepEqual(errors,[]);console.log('Browser smoke: real build/run, WAT/hex, import/persistence, mobile layout');
 } finally {await browser.close();await new Promise(ok=>server.close(ok));}

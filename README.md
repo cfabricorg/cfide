@@ -4,9 +4,11 @@
 
 A small browser project editor and CFabric playground, with a responsive split source/generated-code view. No account or hosted compilation service.
 
-[Open CF IDE](https://cfabricorg.github.io/cfide/) and press **Run** to compile the sample in your browser. The first build downloads about 17 MB of guest assets. Projects stay in this browser. Use **ZIP** to back them up.
+[Open CF IDE](https://cfabricorg.github.io/cfide/) and press **Run** to compile the sample in your browser. The first build downloads about 17 MB of guest assets. Projects stay in this browser. Use **cf → Export project ZIP** to back them up.
 
 ## On a phone
+
+Open the **cf** menu to set the terminal font size, enable Vim keys in the source editor, export a ZIP, or visit the compiler and IDE repositories. Settings persist in this browser. In Vi mode press **i** to insert, **Esc** for normal mode and **:w** to flush the local save.
 
 Use the bottom bar to switch between **Files**, **Editor**, **Inspect** and **Terminal**. Tap **Split** to keep the editor beside the inspector or terminal. Drag the divider to resize them, or rotate the phone for a side-by-side view. Tap the target at the top to change compiler settings.
 
