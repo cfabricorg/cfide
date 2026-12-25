@@ -13,7 +13,6 @@
     <label>Terminal font <select id="font-size" aria-label="Terminal font size"></select></label>
     <label>r2 theme <select id="theme"><option value="editor">Editor</option><option value="dracula">Dracula</option><option value="solarized">Solarized dark</option></select></label>
     <label>Vi mode <input id="vi" type="checkbox"></label>
-    <button id="rename">Rename function… <kbd>F2</kbd></button>
     <button id="export">Export project ZIP</button>
     <a id="xdc" href="./cfide.xdc" download>Download CF IDE .xdc</a>
     <a href="https://github.com/cfabricorg/cfabric" target="_blank" rel="noopener">CFabric compiler ↗</a>
@@ -49,7 +48,7 @@
     <nav id="tabs" aria-label="Open files"></nav>
     <div id="editor" aria-label="Source editor"></div>
     <pre id="binary-preview" hidden></pre>
-    <footer><span id="path"></span><span id="saved" role="status"></span></footer>
+    <footer><span id="path"></span><div id="lsp-tools"><button id="lsp-check" title="Run CFabric language server">Analyze</button><select id="lsp-results" aria-label="Language server results" hidden></select><span id="lsp-status" role="status"></span></div><span id="saved" role="status"></span></footer>
   </section>
   <div id="divider" role="separator" aria-label="Resize editor" tabindex="0" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50"></div>
   <section id="inspect">
@@ -76,7 +75,9 @@
     <button id="download" hidden>Download binary</button>
   </section>
   <section id="output">
-    <div class="panel-title">Terminal <div><button id="shell" disabled>Linux shell</button> <button id="clear">Clear</button></div></div>
+    <div class="panel-title"><div id="console-tabs" role="group" aria-label="Output views"><button data-console="program">Output</button><button data-console="build">Build</button><button data-console="terminal" class="selected">Terminal</button></div><div><button id="shell" disabled>Linux shell</button> <button id="clear">Clear</button></div></div>
+    <div id="program-output" hidden aria-label="Program output"></div>
+    <pre id="build-output" hidden aria-label="Build log"></pre>
     <button id="return-terminal" hidden>Show r2 terminal here</button>
     <div id="terminal"></div>
     <div id="keys" role="group" aria-label="Shell keys" hidden>

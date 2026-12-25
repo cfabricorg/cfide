@@ -4,7 +4,9 @@ import {EditorState,Compartment} from '@codemirror/state';
 import {HighlightStyle, syntaxHighlighting} from '@codemirror/language';
 import {tags} from '@lezer/highlight';
 import {keymap} from '@codemirror/view';
-import {mode,assistance,renameEdits} from './symbols.js';
+import {mode,assistance} from './symbols.js';
+import {lintGutter,setDiagnostics} from '@codemirror/lint';
+import {lspLanguage,lspRequest,parseLsp} from './lsp.js';
 import {Terminal} from '@xterm/xterm';
 import {FitAddon} from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
@@ -20,7 +22,7 @@ import {workerCall} from './worker-client.js';
 const $=id=>document.getElementById(id);
 let files=defaultFiles(), tabs=['main.c'], active='main.c', db, result, pane='code', job, backend, vmAvailable=false, shellWorker, timer, command='';
 const selection=compilerControls(()=>isWasm(files.get(active))?controls():invalidate());
-let inspection,r2Result,dirty=false;
+let inspection,r2Result,dirty=false,lspTask,lspTimer;
 const vmBase=new URL('./toolchain/',document.baseURI).href;
 function vmWorker(){return new Worker(new URL('./vm-worker.js',import.meta.url),{type:'module'});}
 function setting(id,fallback,apply){
@@ -37,11 +39,37 @@ function setting(id,fallback,apply){
 }
 for(let n=9;n<=22;n++)$('font-size').append(new Option(n+' px',n));
 const font=setting('font-size',matchMedia('(max-width:760px)').matches?11:12,()=>{
-  term.options.fontSize=Number(font.value);
+  term.options.fontSize=programTerm.options.fontSize=Number(font.value);
   if($('terminal').clientWidth)fit.fit();
+  if($('program-output').clientWidth)programFit.fit();
 });
 const term=new Terminal({convertEol:true,fontSize:Number(font.value),theme:{background:'#101619',foreground:'#e4ecec',cursor:'#9ee3a8'}});
 const fit=new FitAddon(); term.loadAddon(fit); term.open($('terminal'));
+const programTerm=new Terminal({convertEol:true,fontSize:Number(font.value),theme:term.options.theme});
+const programFit=new FitAddon();programTerm.loadAddon(programFit);programTerm.open($('program-output'));
+scrollback(programTerm);
+new ResizeObserver(()=>{if($('program-output').clientWidth)programFit.fit();}).observe($('program-output'));
+let consoleView='terminal';
+function showConsole(view){
+  consoleView=view;
+  for(const button of document.querySelectorAll('[data-console]'))button.classList.toggle('selected',button.dataset.console===view);
+  $('program-output').hidden=view!=='program';$('build-output').hidden=view!=='build';
+  if($('terminal').parentElement===$('output')){
+    $('terminal').hidden=view!=='terminal';
+    $('keys').hidden=!shellWorker||view!=='terminal';
+  }
+  $('shell').hidden=view!=='terminal';
+  $('return-terminal').hidden=view!=='terminal'||pane!=='r2';
+  if(view==='program'&&$('program-output').clientWidth)programFit.fit();
+  if(view==='terminal'&&$('terminal').clientWidth)fit.fit();
+}
+for(const button of document.querySelectorAll('[data-console]'))button.onclick=()=>showConsole(button.dataset.console);
+function buildLog(text){
+  const el=$('build-output');el.textContent=(el.textContent+cleanText(text)).slice(-1024*1024);el.scrollTop=el.scrollHeight;
+}
+function programLog(text){programTerm.write(cleanText(text,true));}
+function programLine(text){programTerm.writeln(cleanText(text));}
+
 const shellInput=shellKeys(term);
 scrollback(term);
 new ResizeObserver(()=>{if($('terminal').clientWidth)fit.fit();}).observe($('terminal'));
@@ -82,44 +110,67 @@ const keys=new Compartment();
 const vi=setting('vi',false,()=>editor.dispatch({effects:keys.reconfigure(vi.checked?vim():[])}));
 Vim.defineEx('write','w',flushSave);
 function button(text, fn, label){const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(label)b.setAttribute('aria-label',label);return b;}
-$('rename').onclick=renameFunction;
-function renameFunction(){
-  $('menu').hidePopover();
-  const state=editor.state;
-  const word=state.wordAt(state.selection.main.head);
-  const from=prompt('Function to rename across C/C++, JS/TS and Python',word?state.sliceDoc(word.from,word.to):'');
-  if(!from)return;
-  const to=prompt('New name for '+from,from);
-  if(!to||from===to)return;
-  if(![from,to].every(name=>/^[A-Za-z_]\w*$/.test(name)))return alert('Use a portable identifier.');
-  const project=new Map(snapshot()),summary=[];
-  let changes;
-  try{
-    for(const [path,data] of project){
-      if(!isText(path,data))continue;
-      const text=path===active?state.doc.toString():decoder.decode(data);
-      const edits=renameEdits(path,text,from,to);
-      if(!edits.length)continue;
-      const parts=[];
-      let at=0;
-      for(const edit of edits){
-        parts.push(text.slice(at,edit.from),to);
-        at=edit.to;
-      }
-      parts.push(text.slice(at));
-      project.set(path,encoder.encode(parts.join('')));
-      if(path===active)changes=edits;
-      summary.push(path+' ('+edits.length+')');
-    }
-    validate(project);
-  }catch(e){return alert(e.message);}
-  if(!summary.length)return alert('No declarations or direct calls found for '+from);
-  if(!confirm('Rename '+from+' → '+to+'?\nAll matching function declarations and direct calls will change, even in unrelated scopes.\n\n'+summary.join('\n')))return;
-  files=project;
-  if(changes)editor.dispatch({changes});
-  invalidate();
-  scheduleSave();
+function stopLsp(){
+  clearTimeout(lspTimer);lspTimer=null;
+  lspTask?.abort();lspTask=null;
 }
+function lspOffset(doc,pos){
+  if(!pos||!Number.isInteger(pos.line)||pos.line<0||pos.line>=doc.lines)return null;
+  const line=doc.line(pos.line+1);
+  if(!Number.isInteger(pos.character)||pos.character<0)return null;
+  return line.from+Math.min(line.length,pos.character);
+}
+function navigateLsp(location){
+  if(!files.has(location.path))return;
+  selectFile(location.path);showPanel('work');
+  const doc=editor.state.doc,from=lspOffset(doc,location.range.start),to=lspOffset(doc,location.range.end);
+  if(from!==null&&to!==null&&to>=from){editor.dispatch({selection:{anchor:from,head:to},scrollIntoView:true});editor.focus();}
+}
+function scheduleLsp(){
+  stopLsp();
+  $('lsp-results').hidden=true;
+  $('lsp-check').disabled=!!job||(!backend&&(!vmAvailable||!!shellWorker))||!lspLanguage(active||'');
+  $('lsp-status').textContent='';
+  if(!lspLanguage(active||'')||!backend||job)return;
+  lspTimer=setTimeout(()=>{lspTimer=null;analyzeLsp();},700);
+}
+async function analyzeLsp(method){
+  if(job||!lspLanguage(active||'')||(!backend&&(!vmAvailable||shellWorker)))return;
+  stopLsp();
+  const task=lspTask=new AbortController(),{signal}=task,path=active,state=editor.state;
+  const text=state.doc.toString(),line=state.doc.lineAt(state.selection.main.head);
+  const position=method?{line:line.number-1,character:state.selection.main.head-line.from}:undefined;
+  $('lsp-status').textContent='CFLSP…';$('lsp-results').hidden=true;$('lsp-check').disabled=true;
+  try{
+    const project=snapshot();let info;
+    if(backend){
+      const response=await fetch('./api/lsp',{method:'POST',headers:{'Content-Type':'application/json','X-CF-Token':backend.token},
+        body:JSON.stringify({path,position,files:[...project].map(([p,b])=>[p,toBase64(b)])}),signal});
+      info=await response.json();if(!response.ok)throw Error(info.error||'CFLSP failed');
+    }else{
+      const root='file:///project',{uri,bytes}=lspRequest(root,path,text,position);
+      const result=await workerCall(vmWorker(),{action:'lsp',base:vmBase,files:project,rpc:bytes},signal,90000);
+      info=parseLsp(result.bytes,uri,root);
+    }
+    if(signal.aborted||path!==active||editor.state.doc!==state.doc)return;
+    const diagnostics=(info.diagnostics||[]).flatMap(d=>{
+      const from=lspOffset(state.doc,d.range?.start),to=lspOffset(state.doc,d.range?.end);
+      return from===null||to===null||to<from?[]:[{from,to,severity:d.severity===1?'error':d.severity===2?'warning':'info',message:String(d.message),source:'CFLSP'}];
+    });
+    editor.dispatch(setDiagnostics(editor.state,diagnostics));
+    $('lsp-status').textContent=info.diagnostics===null?'CFLSP: no diagnostics reported':`CFLSP: ${diagnostics.length} diagnostic${diagnostics.length===1?'':'s'}`;
+    const locations=(method==='references'?info.references:method==='definition'?info.definitions:info.symbols.map(s=>({path,range:s.selectionRange||s.range,name:s.name})))
+      .filter(x=>files.has(x.path)&&x.range);
+    if(method==='definition'&&locations.length===1){navigateLsp(locations[0]);return;}
+    if(method&&!locations.length){$('lsp-status').textContent='CFLSP: no resolved '+(method==='definition'?'definition':'references');return;}
+    const list=$('lsp-results');list.replaceChildren(new Option(method==='references'?'References…':method==='definition'?'Definitions…':'Outline…',''));
+    locations.forEach((location,i)=>list.append(new Option(location.name||`${location.path}:${location.range.start.line+1}`,String(i))));
+    list.hidden=!locations.length;
+    list.onchange=()=>{if(list.value!=='')navigateLsp(locations[Number(list.value)]);list.value='';};
+  }catch(error){if(!signal.aborted)$('lsp-status').textContent='CFLSP: '+error.message;}
+  finally{if(lspTask===task){lspTask=null;$('lsp-check').disabled=!!job||!lspLanguage(active||'');}}
+}
+$('lsp-check').onclick=()=>analyzeLsp();
 function selectFile(path){
   if(path!==active)open(path);
   if(document.body.dataset.view==='files')showPanel('work');
@@ -130,6 +181,7 @@ function open(path){
   const data=snapshot().get(path);
   if(!data)return;
   active=path;
+  stopLsp();
   invalidate();
   if(!tabs.includes(path))tabs.push(path);
   const text=isText(path,data);
@@ -138,21 +190,22 @@ function open(path){
   $('binary-preview').hidden=text;
   if(text){
     editor.setState(EditorState.create({doc:decoder.decode(data),extensions:[
-      keys.of(vi.checked?vim():[]),basicSetup,theme,highlight,mode(path),assistance(),
-      keymap.of([{key:'F2',run:()=>{renameFunction();return true;}}]),
+      keys.of(vi.checked?vim():[]),basicSetup,theme,highlight,mode(path),assistance(),lintGutter(),
+      keymap.of([{key:'F12',run:()=>{analyzeLsp('definition');return true;}},{key:'Shift-F12',run:()=>{analyzeLsp('references');return true;}}]),
       EditorView.contentAttributes.of({autocorrect:'off',autocapitalize:'off'}),
       EditorView.updateListener.of(u=>{
         if(!u.docChanged)return;
         dirty=true;
         if(job||result)invalidate();
         scheduleSave();
+        scheduleLsp();
       })
     ]}));
   }else{
     previewBinary();
     if(isWasm(data))inspectBinary(data,path);
   }
-  renderTabs();renderTree();scheduleSave();
+  renderTabs();renderTree();scheduleSave();scheduleLsp();
 }
 function close(path){
   tabs=tabs.filter(p=>p!==path);
@@ -160,6 +213,7 @@ function close(path){
     if(tabs.length)return open(tabs.at(-1));
     snapshot();
     active=null;
+    stopLsp();scheduleLsp();
     invalidate();
     $('editor').hidden=$('binary-preview').hidden=true;
     $('path').textContent='No file open';
@@ -299,7 +353,7 @@ function applyTheme(){
   for(const key of ['red','green','yellow','blue','cyan','magenta']){
     colors[key]=css.getPropertyValue('--'+key).trim();
   }
-  term.options.theme=colors;
+  term.options.theme=programTerm.options.theme=colors;
 }
 applyTheme();
 const listing=inspector(setting,showAnalysis);
@@ -321,7 +375,10 @@ function renderAnalysis(){
   if(shell!==($('terminal').parentElement===$('r2-shell'))){
     $(shell?'r2-shell':'output').append($('terminal'),$('keys'));
   }
-  $('r2-shell').hidden=$('return-terminal').hidden=!shell;
+  $('r2-shell').hidden=!shell;
+  $('terminal').hidden=!shell&&consoleView!=='terminal';
+  $('keys').hidden=!shellWorker||(!shell&&consoleView!=='terminal');
+  $('return-terminal').hidden=!shell||consoleView!=='terminal';
   $('metrics').hidden=shell;
   $('screen').hidden=$('png').hidden=!image;
   $('analysis').hidden=image||shell;
@@ -362,22 +419,23 @@ $('close-r2').onclick=closeShell;
 $('return-terminal').onclick=()=>showAnalysis('code');
 document.querySelector('#panels [data-view=output]').addEventListener('click',()=>{
   if(pane==='r2')showAnalysis('code');
+  if(consoleView==='terminal')showConsole('terminal');
 });
 $('png').onclick=()=>$('screen').toBlob(blob=>{if(blob)download('frame.png',blob,'image/png');});
 $('download').onclick=()=>{if(result)download(result.name,result.bytes);};
 let guestInput,stdin,inputLine='';
 function readLine(send){
   stdin=send;
-  term.focus();
+  programTerm.focus();
 }
 function programInput(data){
   if(data==='\x03'){job.abort();return;}
   if(data.startsWith('\x1b'))return;
   for(const c of data.replace(/\r\n?/g,'\n')){
     if(c==='\x7f'||c==='\b'){
-      if(inputLine){inputLine=Array.from(inputLine).slice(0,-1).join('');term.write('\b \b');}
+      if(inputLine){inputLine=Array.from(inputLine).slice(0,-1).join('');programTerm.write('\b \b');}
     }else if(c==='\n'||(c>=' '&&inputLine.length<65535)){
-      inputLine+=c;term.write(c);
+      inputLine+=c;programTerm.write(c);
     }
   }
   if(inputLine.includes('\n')||data==='\x04'){
@@ -385,7 +443,7 @@ function programInput(data){
     stdin=null;inputLine='';
   }
 }
-function wasm(action,bytes,signal,preferred){return workerCall(new Worker(new URL('./wasm-worker.js',import.meta.url),{type:'module'}),{action,bytes,preferred},signal,30000,t=>term.write(cleanText(t,true)),readLine);}
+function wasm(action,bytes,signal,preferred){return workerCall(new Worker(new URL('./wasm-worker.js',import.meta.url),{type:'module'}),{action,bytes,preferred},signal,30000,programLog,readLine);}
 async function inspectBinary(bytes,name){
   const task=inspection=new AbortController();
   try{
@@ -441,8 +499,11 @@ async function build(run=false) {
     if(!confirm('Close the Linux shell to '+(run?'run':'build')+'? Shell-only changes will be lost. Editor files are saved separately.'))return;
     closeShell();
   }
+  stopLsp();$('lsp-check').disabled=true;
   if(command){command='';term.write('\r\n');}
-  showPanel('output');
+  $('build-output').textContent='';
+  if(run)programTerm.reset();
+  showPanel('output');showConsole(run?'program':'build');
   const path=active, data=snapshot().get(path), preset=selection();
   const target=preset.id, flags=preset.flags;
   invalidate();
@@ -457,24 +518,28 @@ async function build(run=false) {
       if(!run&&preset.direct)throw Error($('build').title);
       if(run&&$('run').title)throw Error($('run').title);
       if(preset.arch==='n64'&&!files.has('ipl3.z64'))throw Error('N64 requires ipl3.z64 in the project root');
-      log($('invocation').textContent);
+      buildLog($('invocation').textContent+'\n');
       if(!backend){
         if(!vmAvailable)throw Error('Compiler unavailable: prepare the browser toolchain, start npm start or import a Wasm module.');
-        log('Booting isolated RISC-V Linux…');
+        buildLog('Booting isolated RISC-V Linux…\n');
         const worker=vmWorker();
         if(run&&preset.os==='native'){
           guestInput=worker;
-          term.focus();
+          programTerm.focus();
         }
-        r=await workerCall(worker,{action:'build',base:vmBase,files,path,target,flags,run},signal,120000,t=>term.write(t));
-        if(run&&preset.os==='native')log('Guest exit: '+r.exit);
+        r=await workerCall(worker,{action:'build',base:vmBase,files,path,target,flags,run},signal,120000,(t,channel)=>channel==='program'?programTerm.write(t):buildLog(t));
+        if(run&&preset.os==='native')programLine('\r\nGuest exit: '+r.exit);
+        if(r.guestBuildMs!=null)buildLog(`\nGuest build: ${r.guestBuildMs.toFixed(2)} ms\n`);
       }else{
         const response=await fetch('./api/build',{method:'POST',
           headers:{'Content-Type':'application/json','X-CF-Token':backend.token},
           body:JSON.stringify({path,target,flags,run,files:[...files].map(([p,b])=>[p,toBase64(b)])}),signal});
         const info=await response.json();
-        if(info.output)log(info.output);
+        if(info.output)buildLog(info.output);
         if(!response.ok)throw Error(info.error||'Build failed');
+        if(info.buildMs!=null)buildLog(`\nBuild: ${info.buildMs.toFixed(2)} ms\n`);
+        if(info.programOutput)programLog(info.programOutput);
+        if(info.exit!=null)programLine('\r\nProcess exit: '+info.exit);
         if(preset.direct)return;
         const {binary,...meta}=info;
         r={...meta,bytes:fromBase64(binary)};
@@ -486,27 +551,29 @@ async function build(run=false) {
       try{
         const analysis=await wasm('inspect',r.bytes,signal);
         r.wat=analysis.text;r.functions=analysis.exports;
-      }catch(e){if(signal.aborted)throw e;log('Inspection: '+e.message);}
+      }catch(e){if(signal.aborted)throw e;buildLog('Inspection: '+e.message+'\n');}
       if(run){
         try{
           // Preserve old function-only Python projects. Scripts run CFabric's main.
           const legacy=/\.py$/i.test(path)&&decoder.decode(data).split('\n').every(line=>/^(?:$|\s|#|def )/.test(line));
           const x=await wasm('run',r.bytes,signal,legacy?'run':undefined);
-          r.runMs=x.runMs;r.frame=x.frame;term.write('\x1b[0m');log(x.text);
-        }catch(e){term.write('\x1b[0m');if(signal.aborted)throw e;log('Run: '+e.message);}
+          r.runMs=x.runMs;r.frame=x.frame;programTerm.write('\x1b[0m');programLine('\n'+x.text);
+        }catch(e){programTerm.write('\x1b[0m');if(signal.aborted)throw e;programLine('Run: '+e.message);}
       }
     }
     if(!signal.aborted){
-      setResult(r);log(`${r.bytes.length} bytes · ${r.mode}`);
+      setResult(r);buildLog(`${r.bytes.length} bytes · ${r.mode}\n`);
       if((!run||r.frame)&&document.body.dataset.view==='output')showPanel('inspect');
     }
-  }catch(e){log(signal.aborted?'Stopped':e.message);}
-  finally{guestInput=stdin=null;inputLine='';job=null;controls();term.write('cf> ');}
+  }catch(e){buildLog((signal.aborted?'Stopped':e.message)+'\n');if(run)programLine(signal.aborted?'Stopped':'Build failed — see Build');}
+  finally{guestInput=stdin=null;inputLine='';job=null;controls();scheduleLsp();}
 }
 $('build').onclick=()=>build();
 $('run').onclick=()=>build(true);
 $('stop').onclick=()=>job?.abort();
 $('clear').onclick=()=>{
+  if(consoleView==='program'){programTerm.clear();return;}
+  if(consoleView==='build'){$('build-output').textContent='';return;}
   term.clear();
   if(!shellWorker&&!job){command='';term.write('\r\x1b[2Kcf> ');}
 };
@@ -517,14 +584,15 @@ function closeShell(){
   $('shell').textContent='Linux shell';
   // Leave full-screen programs and restore the cursor when closing a running shell.
   if(term.buffer.active.type==='alternate')term.write('\x1b[?1049l');
-  term.write('\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[!p\x1b[?25h\r\ncf> ');controls();
+  term.write('\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[!p\x1b[?25h\r\ncf> ');controls();scheduleLsp();
 }
 $('shell').onclick=()=>shellWorker?closeShell():startShell();
 function startShell(){
   if(job)return;
+  showConsole('terminal');
   command='';term.writeln('\r\nBooting isolated RISC-V Linux…');
   const worker=shellWorker=vmWorker();
-  $('shell').textContent='Close shell';controls();
+  $('shell').textContent='Close shell';controls();scheduleLsp();
   $('keys').hidden=false;
   if($('keys').clientWidth)term.focus();
   worker.onerror=e=>{log(e.message);closeShell();};
@@ -540,15 +608,17 @@ function queryR2(cmd) {
   const output=cmd==='afl'?result.afl:cmd==='pdc'||cmd==='pdco'?result.pseudo:result.tool==='r2'?result.disassembly:null;
   log(output||'No r2 output for this build. Check radare2 is installed and the target has machine code.');
 }
+programTerm.onData(data=>{
+  if(stdin)return programInput(data);
+  if(guestInput)guestInput.postMessage({input:data});
+});
 term.onData(data=>{
   if(shellWorker){shellWorker.postMessage({input:shellInput(data)});return;}
-  if(stdin)return programInput(data);
-  if(guestInput){guestInput.postMessage({input:data});return;}
   if(job||data.startsWith('\x1b'))return;
   for(const char of data){
     if(char==='\r'){
       term.write('\r\n');const cmd=command.trim();command='';
-      if((cmd==='build'||cmd==='run')&&files.has(active)){build(cmd==='run');return;}
+      if((cmd==='build'||cmd==='run')&&files.has(active)){term.write('cf> ');build(cmd==='run');return;}
       if(cmd==='ls')log([...files.keys()].sort().join('\n'));
       else if(cmd==='clear')term.clear();
       else if(/^(?:r2 )?(afl|pdf|pdco?)$/.test(cmd))queryR2(cmd.split(' ').at(-1));
@@ -576,4 +646,4 @@ try{
 }catch(e){db=null;log('Local storage unavailable: '+e.message);}
 if(active)open(active);else{renderTree();renderTabs();$('editor').hidden=true;}
 log('CF IDE · project console. Type help.');term.write('cf> ');
-await discover();controls();
+await discover();controls();scheduleLsp();

@@ -133,3 +133,8 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 
 .cm-tooltip.signature{display:block;max-width:min(90vw,60ch);white-space:pre-wrap;overflow-wrap:anywhere;padding:5px 8px;color:#a9c8ff;background:#202b30;border:1px solid #45565e;border-radius:4px}
 .cm-tooltip-autocomplete .cm-completionDetail{color:var(--muted)}
+
+#lsp-tools{display:flex;align-items:center;gap:.3rem;min-width:0}#lsp-tools button,#lsp-tools select{font-size:.77rem;padding:.1rem .25rem;max-width:9rem}#lsp-status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:14rem}footer{min-width:0}#path,#saved{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:760px){#lsp-status{max-width:6.5rem}#lsp-tools select{max-width:6rem}}
+
+#program-output,#build-output{flex:1;min-height:0;margin:.4rem;overflow:auto}#program-output{overflow:hidden}#console-tabs{display:flex;gap:.2rem}#console-tabs button{background:transparent;border-color:transparent;padding:.2rem .4rem}#build-output{white-space:pre-wrap;overflow-wrap:anywhere}

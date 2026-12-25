@@ -34,7 +34,11 @@ try {
   await page.getByRole('button',{name:'Run',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#metrics').textContent.includes('Run'));
   assert.match(await page.locator('#analysis').innerText(),/\(module/);
-  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('5050'));
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('5050'));
+  assert.ok(!(await page.locator('#program-output').innerText()).includes('cf>'));
+  await page.click('[data-console=build]');assert.match(await page.locator('#build-output').innerText(),/cfabric.*main.c/);
+  assert.ok(!(await page.locator('#build-output').innerText()).includes('Sum = 5050'));
+  await page.click('[data-console=program]');
   await page.getByRole('button',{name:'Bytes',exact:true}).click();assert.match(await page.locator('#analysis').innerText(),/00 61 73 6d/);
   await page.locator('#target').selectOption('native');await page.getByRole('button',{name:'Run',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#metrics').textContent.includes('Native compiler / host'));
@@ -56,6 +60,7 @@ try {
   await page.locator('#build').click();
   await page.locator('#download').waitFor();
   if((await page.locator('#metrics').innerText()).includes('Tool · r2')){
+    await page.click('[data-console=terminal]');
     await page.locator('#terminal .xterm').click();
     await page.keyboard.type('r2 afl');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('sym.main'));
@@ -78,14 +83,14 @@ try {
   await page.waitForFunction(()=>document.querySelector('#path').textContent==='print.py');
   await page.evaluate(()=>{const t=document.querySelector('#target');t.value='wasm';t.dispatchEvent(new Event('change'));});
   await page.locator('#run').click();
-  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Sum 5050'));
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Sum 5050'));
   await page.locator('#file-input').setInputFiles({name:'stdin.c',mimeType:'text/plain',
     buffer:Buffer.from('#include <stdio.h>\nint main(void){printf("Letter? ");int c=getchar();printf("Got %c",c);return 0;}')});
   await page.waitForFunction(()=>document.querySelector('#path').textContent==='stdin.c');
   await page.click('#run');
-  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Letter?'));
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Letter?'));
   await page.keyboard.type('A');await page.keyboard.press('Enter');
-  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Got A'));
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Got A'));
   await page.click('#panels [data-view=files]');
   const url='https://example.org/hello.pl';
   await page.route(url,r=>r.fulfill({body:'print 123;',headers:{'Access-Control-Allow-Origin':'*'}}));
@@ -100,7 +105,7 @@ try {
   await page.locator('#file-input').setInputFiles(file);
   await page.waitForFunction(()=>document.querySelector('#metrics').textContent.includes('Wasm · imported'));
   await page.locator('#run').click();
-  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('No main'));
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('No main'));
   await page.locator('#panels [data-view=inspect]').click();
   assert.ok(await page.locator('#download').isVisible());
   assert.match(await page.locator('#metrics').innerText(),/8 B/);
@@ -117,25 +122,17 @@ try {
   await page.keyboard.type('(');
   await page.locator('.signature').waitFor({timeout:4000});
   assert.equal(await page.innerText('.signature'),'triple(int count)');
-  await page.locator('#file-input').setInputFiles({name:'tips.py',mimeType:'text/plain',
-    buffer:Buffer.from('print(triple(2)) # triple(3)')});
-  await page.waitForFunction(()=>document.querySelector('#path').textContent==='tips.py');
-  let preview;
-  page.once('dialog',async first=>{
-    page.once('dialog',async next=>{
-      page.once('dialog',async last=>{preview=last.message();await last.accept();});
-      await next.accept('scale');
-    });
-    await first.accept('triple');
-  });
-  await editor.focus();
-  await page.keyboard.press('F2');
-  await page.waitForFunction(()=>document.querySelector('.cm-content').innerText.includes('scale(2)'),null,{timeout:4000});
-  assert.match(preview,/tips.c/);
-  assert.match(preview,/tips.py/);
-  assert.match(await editor.innerText(),/scale\(2\).*# triple/);
-  await page.click('#tabs [aria-label="tips.c"]');
-  assert.match(await editor.innerText(),/int scale/);
+  // CFLSP is not a spelling-based rename: navigate a resolved C header symbol.
+  await page.locator('#file-input').setInputFiles([{name:'defs.h',mimeType:'text/plain',
+    buffer:Buffer.from('static int triple(int n){return n*3;}\n')},{name:'xref.c',mimeType:'text/plain',
+    buffer:Buffer.from('#include "defs.h"\nint main(void){return triple(2);}\n')}]);
+  await page.click('#tree [aria-label="xref.c"]');
+  await page.waitForFunction(()=>document.querySelector('#lsp-status').textContent.includes('0 diagnostics'));
+  await editor.focus();await page.keyboard.press('Control+Home');await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Home');for(let i=0;i<24;i++)await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('F12');
+  await page.waitForFunction(()=>document.querySelector('#path').textContent==='defs.h');
+  assert.match(await editor.innerText(),/static int triple/);
   await page.click('.brand');
   await page.selectOption('#font-size','10');
   await page.check('#vi');

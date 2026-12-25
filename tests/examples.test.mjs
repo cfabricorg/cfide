@@ -44,8 +44,8 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
     const request={path,files:[[path,Buffer.from(data).toString('base64')]],target:target.id,run:target.direct};
     const result=await buildProject(request,{cf,r2:'missing-cfide-r2',allowNativeRun:true});
     if(target.direct){
-      assert.match(result.output,name==='table.hc'?/4 times 7 = 28/:/1, 4, 9, 16/);
-      assert.match(result.output,/Process exit: 0/);
+      assert.match(result.programOutput,name==='table.hc'?/4 times 7 = 28/:/1, 4, 9, 16/);
+      assert.equal(result.exit,0);
       continue;
     }
     const bytes=Buffer.from(result.binary,'base64');

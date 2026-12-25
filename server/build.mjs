@@ -42,7 +42,7 @@ export async function buildProject(request,{cf='cfabric',r2='r2',allowNativeRun=
     const source=join(workspace,path);
     if(direct){
       const execution=await processRun(cf,[...args,'-I',workspace,source],{cwd:workspace,signal});
-      return {output:execution.output+'\nProcess exit: '+(execution.code??execution.signal)};
+      return {programOutput:execution.output,exit:execution.code??execution.signal,runMs:execution.ms};
     }
     const name=os==='native'&&format==='Executable'&&process.platform==='win32'?'program.exe':filename;
     const out=join(dir,name);
@@ -67,7 +67,7 @@ export async function buildProject(request,{cf='cfabric',r2='r2',allowNativeRun=
         if(asm.code===0&&count){result.disassembly=asm.output;result.instructions=count;result.tool='objdump';}
       }catch(e){if(signal?.aborted)throw e;}
     }
-    if(run&&os==='native'){const execution=await processRun(out,[],{cwd:workspace,signal});result.runMs=execution.ms;result.output+=execution.output+`\nProcess exit: ${execution.code??execution.signal}`;}
+    if(run&&os==='native'){const execution=await processRun(out,[],{cwd:workspace,signal});result.runMs=execution.ms;result.programOutput=execution.output;result.exit=execution.code??execution.signal;}
     return result;
   } finally {await rm(dir,{recursive:true,force:true});}
 }

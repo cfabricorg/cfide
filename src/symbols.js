@@ -86,22 +86,3 @@ export function assistance(){
     })
   ];
 }
-
-// A syntax-based demo. Only direct calls and named declarations participate.
-// Never change member access, literals, comments or unrelated variable uses.
-export function renameEdits(path,text,from,to){
-  if(!/\.(c|h|cpp|cc|cxx|hpp|[jt]sx?|py)$/.test(path)||!text.includes(from))return [];
-  const edits=[];
-  let conflict=false;
-  mode(path).language.parser.parse(text).iterate({enter(ref){
-    if(!identifiers.includes(ref.name))return;
-    const label=text.slice(ref.from,ref.to);
-    if(label===to)conflict=true;
-    if(label!==from)return;
-    const node=ref.node,parent=node.parent;
-    if(definition(node)||(parent?.name==='CallExpression'&&parent.firstChild.from===node.from))
-      edits.push({from:ref.from,to:ref.to,insert:to});
-  }});
-  if(edits.length&&conflict)throw Error(to+' already exists in '+path);
-  return edits;
-}

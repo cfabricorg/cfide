@@ -16,9 +16,9 @@ In **Terminal → Linux shell**, tap **Ctrl** once and then a letter, for exampl
 
 ## Editor assistance
 
-Start typing an identifier or press **Ctrl+Space** for current-file suggestions. Place the cursor inside a call for its declared signature. These use the CodeMirror syntax tree and work offline. The pinned compiler predates `cfabric lsp`.
+For C and TypeScript, **Analyze** runs the actual CFLSP on a snapshot of the editor project. Diagnostics are displayed in CodeMirror and the footer outline uses compiler symbols. The local bridge calls the installed `cflsp` executable (set `CFLSP` to override) and checks after a short editing pause. The static site starts a dedicated isolated RV64 guest on demand; no analysis is sent to a remote server. It takes the same guest startup as a build, so it does not boot a VM for every keystroke. **F12** requests a definition and **Shift+F12** lists references. The current server resolves C function definitions and references in one translation unit, including headers; it does not index all files/languages or perform semantic rename. Unsupported or unmapped symbols return no locations. The old spelling-based rename action is removed.
 
-**cf → Rename function** or **F2** previews the affected files and match counts. Try it on a C function and a Python or TypeScript call with the same name. The demo changes named declarations and direct calls in C/C++, JS/TS and Python. It skips comments, strings and member calls. It matches by spelling across scopes, without resolving symbol identity. Export a ZIP first for a project-wide undo.
+CodeMirror's current-file suggestions and signature hints remain syntax-based until CFLSP advertises those capabilities. TypeScript analysis checks syntax only; other languages have no CFLSP diagnostics yet. See [CFLSP scope](https://github.com/cfabricorg/cfabric/blob/main/docs/lsp.md).
 
 ## Examples and terminal I/O
 
@@ -46,9 +46,11 @@ In a Wasm program, declare `extern void cf_present(const unsigned char *rgba, in
 
 ### Input and output
 
+**Run** opens Output (program output and return/exit), **Build** collects compiler command, diagnostics and timing, and **Terminal** is the separate `cf>` / Linux console. Direct-run languages invoke compilation and execution in one process, so their diagnostics and output cannot be distinguished. The framebuffer examples open Image automatically.
+
 CFabric compiles ordinary programs. C uses `main`, Python runs top-level statements such as `print(sum_to(100))`, and older function-only examples can still export `run`. A process return value is an exit status. Use `printf` to print the full value.
 
-The Wasm runner handles basic CFabric `printf` formats, `puts`, `putchar` and `write`. Interactive `getchar` and `read` require WebAssembly JavaScript Promise Integration. Tap the terminal, type a line and press Enter. Use **RV64 guest** for ordinary Linux stdio, including `fgets(buf, sizeof buf, stdin)`, or if your browser lacks that feature. The local HTTP compiler bridge does not accept interactive input. Python's `input()` is unavailable in the pinned compiler.
+The Wasm runner handles basic CFabric `printf` formats, `puts`, `putchar` and `write`. Interactive `getchar` and `read` require WebAssembly JavaScript Promise Integration. Open **Output**, type a line and press Enter. Use **RV64 guest** for ordinary Linux stdio, including `fgets(buf, sizeof buf, stdin)`, or if your browser lacks that feature. The local HTTP compiler bridge does not accept interactive input. Python's `input()` is unavailable in the pinned compiler.
 
 Use **Files → URL** for HTTPS files and ZIPs up to 16 MiB. The browser sends no credentials. Cross-origin servers must allow CORS. This import runs outside the VM. The guest has no network interface.
 
@@ -123,7 +125,7 @@ The prepare script checks the SHA-256 of Fabrice Bellard's upstream [RISC-V Linu
 
 ## Roadmap / important limits
 
-With optional toolchain assets, the static build performs real compilation and run without a backend, using the pinned CFabric frontends, including MiniPerl and the micro languages. The browser VM uses its own emulated RV64 Linux host. The unprepared static build remains an editor plus Wasm runner. Guest clock build/run durations and host wall-clock guest request duration are separate; the latter includes guest transfer and execution if requested, but excludes VM boot. These are not comparable to native machine performance. The browser VM's old Linux image is isolated and must not be used as a general network-connected system. Remaining work: low-memory mobile VM, two-way sync for the terminal, CFabric LSP once available, source-line mapping, package builds, radare2 Wasm + DQ, and native system-WebView packaging (reuse the radare2 web UI shim after checking the LGPL-3.0 licensing/attribution). No Electron. The desktop and mobile layouts share the same static frontend.
+With optional toolchain assets, the static build performs real compilation and run without a backend, using the pinned CFabric frontends, including MiniPerl and the micro languages. The browser VM uses its own emulated RV64 Linux host. A direct compiler WebAssembly worker is not available yet: CFabric currently requires an ARM64, x86-64 or RV64 compiler host, with native runtime and POSIX assumptions. Compiled Wasm programs do run in a separate native browser worker. The unprepared static build remains an editor plus Wasm runner. Guest clock build/run durations and host wall-clock guest request duration are separate; the latter includes guest transfer and execution if requested, but excludes VM boot. These are not comparable to native machine performance. The browser VM's old Linux image is isolated and must not be used as a general network-connected system. Remaining work: low-memory mobile VM, two-way sync for the terminal, full cross-TU/cross-language CFLSP, direct WebAssembly compiler host, source-line mapping, package builds, radare2 Wasm + DQ, and native system-WebView packaging (reuse the radare2 web UI shim after checking the LGPL-3.0 licensing/attribution). No Electron. The desktop and mobile layouts share the same static frontend.
 
 ## Test
 

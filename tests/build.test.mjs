@@ -15,7 +15,7 @@ test('real compiler: C header, TypeScript, Python, Wasm, native and RV64 object'
   for(const [path,source] of [['sum.ts','function run(): number { return 42; }'],['sum.py','def run():\n    return 42\n']]){
     const r=await buildProject({path,target:'wasm',files:[[path,Buffer.from(source).toString('base64')]]},{cf});const {instance}=await WebAssembly.instantiate(Buffer.from(r.binary,'base64'));assert.equal(Number(instance.exports.run()),42);
   }
-  const native=await buildProject({...request,target:'native',run:true},{cf,allowNativeRun:true});assert.match(native.output,/Process exit: 42/);assert.ok(native.runMs>=0);
+  const native=await buildProject({...request,target:'native',run:true},{cf,allowNativeRun:true});assert.equal(native.exit,42);assert.equal(native.programOutput,'');assert.ok(native.runMs>=0);
   const rv=await buildProject({...request,target:'rv64'},{cf});const elf=Buffer.from(rv.binary,'base64');assert.equal(elf.readUInt16LE(18),243);
 });
 test('loopback session checks and API build',{skip:!cf},async()=>{

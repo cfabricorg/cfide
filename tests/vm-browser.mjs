@@ -30,10 +30,13 @@ try {
     await page.locator('#clear').click();await page.locator('#target').selectOption(target);await page.locator('#run').click();
     await page.waitForFunction(()=>document.querySelector('#run').disabled,{},{timeout:10000});
     await page.waitForFunction(()=>!document.querySelector('#run').disabled,{},{timeout:120000});
-    await page.waitForFunction(pattern=>new RegExp(pattern).test(document.querySelector('#terminal').innerText),expected.source);
-    const terminal=await page.locator('#terminal').innerText();assert.match(terminal,expected);console.log(terminal.slice(-300));
+    await page.waitForFunction(pattern=>new RegExp(pattern).test(document.querySelector('#program-output').innerText),expected.source);
+    const terminal=await page.locator('#program-output').innerText();assert.match(terminal,expected);console.log(terminal.slice(-300));
     assert.match(await page.locator('#metrics').innerText(),/Emulated RV64 compiler/);
   }
+  await page.click('#lsp-check');
+  await page.waitForFunction(()=>document.querySelector('#lsp-status').textContent.includes('0 diagnostics'),null,{timeout:90000});
+  assert.match(await page.locator('#lsp-results').innerText(),/main/);
   await run(/Sum = 5050/);
   const pane=async name=>{
     await page.locator('[data-pane='+name+']').click();
@@ -72,6 +75,7 @@ try {
   assert.match(await page.locator('#analysis').innerText(),/64 aa/);
   assert.match(await pane('code'),/mov x/);
   assert.match(await pane('pseudo'),/reloc.printf/);
+  await page.click('[data-console=terminal]');
   await page.locator('#terminal .xterm').click();
   await page.keyboard.type('r2 pdc');await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('reloc.printf'));
@@ -83,16 +87,16 @@ try {
   await page.waitForFunction(()=>document.querySelector('#path').textContent==='ask.c');
   await page.selectOption('#target','native');
   await page.click('#run');
-  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Name?'),{},{timeout:60000});
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Name?'),{},{timeout:60000});
   await page.keyboard.type('Pancake');await page.keyboard.press('Enter');
-  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('Hello Pancake'));
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Hello Pancake'));
   await page.waitForFunction(()=>!document.querySelector('#run').disabled);
   assert.ok(await page.locator('#examples option').count()>=43);
   await page.selectOption('#examples','examples/list.vm.wren');
   assert.equal(await page.inputValue('#format'),'Wren VM');
   assert.ok(await page.isDisabled('#build'));
   await page.click('#run');
-  await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('1, 4, 9, 16'),{},{timeout:60000});
+  await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('1, 4, 9, 16'),{},{timeout:60000});
   await page.waitForFunction(()=>!document.querySelector('#run').disabled);
   assert.ok(await page.isHidden('#download'));
   await page.selectOption('#examples','examples/scale.micro.py');
@@ -147,7 +151,7 @@ try {
   await phone.keyboard.press('Enter');
   await output(/\n# fresh edit\s+\/project # /);
   async function checkRows(){
-    const rows=await phone.locator('.xterm-rows > div').count();
+    const rows=await phone.locator('#terminal .xterm-rows > div').count();
     await phone.keyboard.type('stty size');
     await phone.keyboard.press('Enter');
     await output(new RegExp('\\n'+rows+' \\d+\\s+\/project #'));
@@ -159,7 +163,7 @@ try {
     Object.defineProperties(visualViewport,{height:{value:360},offsetTop:{value:40}});
     visualViewport.dispatchEvent(new Event('resize'));
   });
-  await phone.waitForFunction(n=>document.querySelectorAll('.xterm-rows > div').length<n,full);
+  await phone.waitForFunction(n=>document.querySelectorAll('#terminal .xterm-rows > div').length<n,full);
   assert.ok(await checkRows()<full);
   assert.equal(await phone.evaluate(()=>document.documentElement.scrollHeight<=innerHeight&&
     document.documentElement.scrollWidth<=innerWidth&&document.querySelector('#keys').getBoundingClientRect().bottom===400),true);
@@ -206,7 +210,7 @@ try {
   assert.equal(await phone.innerText('#shell'),'Close shell');
   phone.once('dialog',d=>d.accept());
   await tap('#run');
-  await output(/Sum = 5050/);
+  await phone.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Sum = 5050'),null,{timeout:120000});
   assert.equal(await phone.innerText('#shell'),'Linux shell');
   assert.deepEqual(errors,[]);
   console.log('Touch workspace: rotation, keyboard viewport, Linux rows, history, Ctrl+C and vi Escape');
