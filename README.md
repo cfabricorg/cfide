@@ -24,7 +24,7 @@ The static deployment currently uses the RV64 Linux compiler in a Web Worker, no
 
 ## Editor assistance
 
-For C and TypeScript, **Analyze** runs the actual CFLSP on a snapshot of the editor project. Diagnostics are displayed in CodeMirror and the footer outline uses compiler symbols. The local bridge calls the installed `cflsp` executable (set `CFLSP` to override) and checks after a short editing pause. The static site starts a dedicated isolated RV64 guest on demand; no analysis is sent to a remote server. It takes the same guest startup as a build, so it does not boot a VM for every keystroke. **F12** requests a definition and **Shift+F12** lists references. The current server resolves C function definitions and references in one translation unit, including headers; it does not index all files/languages or perform semantic rename. Unsupported or unmapped symbols return no locations. The old spelling-based rename action is removed.
+For C and TypeScript, **Analyze** runs the actual CFLSP on a snapshot of the editor project. Diagnostics are displayed in CodeMirror and the footer outline uses compiler symbols. The local bridge calls the installed `cfabric lsp` subcommand after checking that the compiler advertises it (set `CFLSP` to use an explicitly configured standalone server) and checks after a short editing pause. The static site starts a dedicated isolated RV64 guest on demand; no analysis is sent to a remote server. It takes the same guest startup as a build, so it does not boot a VM for every keystroke. **F12** requests a definition and **Shift+F12** lists references. The current server resolves C function definitions and references in one translation unit, including headers; it does not index all files/languages or perform semantic rename. Unsupported or unmapped symbols return no locations. The old spelling-based rename action is removed.
 
 CodeMirror's current-file suggestions and signature hints remain syntax-based until CFLSP advertises those capabilities. TypeScript analysis checks syntax only; other languages have no CFLSP diagnostics yet. See [CFLSP scope](https://github.com/cfabricorg/cfabric/blob/main/docs/lsp.md).
 
@@ -111,7 +111,7 @@ Prerequisites on a Linux build host: Node 22+, GNU make, a RISC-V 64-bit Linux c
 
 ```sh
 git clone https://github.com/cfabricorg/cfabric.git /tmp/cfide-cfabric
-git -C /tmp/cfide-cfabric checkout 4ee59a44b0f14ac79d575a47ce27f82cc8fc81a1
+git -C /tmp/cfide-cfabric checkout 87feaaa068337b3fcd4df162cc7d722afb5099b3
 git clone https://github.com/fernandotcl/TinyEMU.git /tmp/cfide-tinyemu
 git -C /tmp/cfide-tinyemu checkout 56ba49be40a3d24b65bcb3ec2180f2bdddd7b0c3
 # Activate emsdk 4.0.22 in the shell before running:

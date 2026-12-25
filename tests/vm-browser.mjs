@@ -96,6 +96,7 @@ try {
   await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.querySelector('#r2-shell').innerText.includes('0061736d'));
   await page.click('#close-r2');
+  await page.click('[data-console=terminal]');
   assert.ok(await page.isVisible('#output #terminal'));
   await page.getByRole('button',{name:'examples/sum.ts',exact:true}).click();await run(/main\(\) → 5050/);
   await page.getByRole('button',{name:'examples/sum.py',exact:true}).click();await run(/Sum = 5050/);

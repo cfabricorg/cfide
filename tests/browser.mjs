@@ -129,6 +129,7 @@ try {
   await page.locator('#file-input').setInputFiles([{name:'defs.h',mimeType:'text/plain',
     buffer:Buffer.from('static int triple(int n){return n*3;}\n')},{name:'xref.c',mimeType:'text/plain',
     buffer:Buffer.from('#include "defs.h"\nint main(void){return triple(2);}\n')}]);
+  await page.click('#panels [data-view=files]');
   await page.click('#tree [aria-label="xref.c"]');
   await page.waitForFunction(()=>document.querySelector('#lsp-status').textContent.includes('0 diagnostics'));
   await editor.focus();await page.keyboard.press('Control+Home');await page.keyboard.press('ArrowDown');

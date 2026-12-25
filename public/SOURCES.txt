@@ -5,7 +5,7 @@ The release source includes vm/prepare.sh, vm/build-emulator.sh and the guest
 helper. Build instructions and toolchain versions are in README.md and CI.
 
 CFabric and TinyEMU (see toolchain/*-LICENSE.txt)
-https://github.com/cfabricorg/cfabric/tree/4ee59a44b0f14ac79d575a47ce27f82cc8fc81a1
+https://github.com/cfabricorg/cfabric/tree/87feaaa068337b3fcd4df162cc7d722afb5099b3
 https://github.com/fernandotcl/TinyEMU/tree/56ba49be40a3d24b65bcb3ec2180f2bdddd7b0c3
 
 RISC-V guest

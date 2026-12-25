@@ -2,12 +2,12 @@
 # Build optional static RISC-V browser assets from pinned source and upstream image.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-: "${CFABRIC_SRC:?dedicated CFabric checkout at 4ee59a44b0f14ac79d575a47ce27f82cc8fc81a1}"
+: "${CFABRIC_SRC:?dedicated CFabric checkout at 87feaaa068337b3fcd4df162cc7d722afb5099b3}"
 : "${TINYEMU_SRC:?TinyEMU checkout at 56ba49be40a3d24b65bcb3ec2180f2bdddd7b0c3}"
 : "${CROSS_CC:?absolute path to an RV64 Linux glibc cross compiler (tested GCC 12.3)}"
 E2FSCK=${E2FSCK:-e2fsck}; RESIZE2FS=${RESIZE2FS:-resize2fs}; DEBUGFS=${DEBUGFS:-debugfs}
 CFABRIC_SRC=$(cd "$CFABRIC_SRC" && pwd); TINYEMU_SRC=$(cd "$TINYEMU_SRC" && pwd)
-[ "$(git -C "$CFABRIC_SRC" rev-parse HEAD)" = 4ee59a44b0f14ac79d575a47ce27f82cc8fc81a1 ]
+[ "$(git -C "$CFABRIC_SRC" rev-parse HEAD)" = 87feaaa068337b3fcd4df162cc7d722afb5099b3 ]
 [ "$(git -C "$TINYEMU_SRC" rev-parse HEAD)" = 56ba49be40a3d24b65bcb3ec2180f2bdddd7b0c3 ]
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 make -C "$CFABRIC_SRC" -j"${JOBS:-4}" CC="$CROSS_CC" CHECKED_C=0 CF_RT_HTTP=0 LDFLAGS='-static -lm -ldl' cfabric
