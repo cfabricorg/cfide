@@ -232,19 +232,18 @@ const samples=defaultFiles();
 for(const [path,text] of Object.entries(import.meta.glob('../examples/*',{query:'?raw',import:'default',eager:true})))
   samples.set(path.slice(3),encoder.encode(text));
 const choices=[...samples.keys()].map(example).sort((a,b)=>a.label.localeCompare(b.label));
-for(const title of ['Graphics','Languages','Micro languages']){
+const featured=new Set(['main.c','examples/sum.ts','examples/sum.py','examples/mandelbrot.c']);
+for(const title of ['Featured','Graphics','Languages','Micro languages']){
   const group=document.createElement('optgroup');
   group.label=title;
-  for(const item of choices.filter(x=>x.group===title)){
+  for(const item of choices.filter(x=>title==='Featured'?featured.has(x.path):!featured.has(x.path)&&x.group===title)){
     const hint=item.target.direct?' · Run':item.target.runnable?'':' · Build';
     group.append(new Option(item.label+' · '+item.name+hint,item.path));
   }
   $('examples').append(group);
 }
-$('examples').onchange=()=>{
-  const path=$('examples').value;
-  $('examples').value='';
-  if(!path)return;
+function loadExample(path){
+  if(!samples.has(path))return;
   try{
     const data=samples.get(path);
     let name=path;
@@ -258,8 +257,17 @@ $('examples').onchange=()=>{
     choose('target',os);
     choose('arch',arch);
     choose('format',format);
+    history.replaceState(null,'','#example='+encodeURIComponent(path));
   }catch(error){fileError(error);}
+}
+$('examples').onchange=()=>{
+  const path=$('examples').value;$('examples').value='';loadExample(path);
 };
+function openSharedExample(){
+  const path=new URLSearchParams(location.hash.slice(1)).get('example');
+  if(path)loadExample(path);
+}
+window.addEventListener('hashchange',openSharedExample);
 function fileError(error){
   $('file-status').textContent=error.message;
   if(!shellWorker)log(error.message);
@@ -646,4 +654,4 @@ try{
 }catch(e){db=null;log('Local storage unavailable: '+e.message);}
 if(active)open(active);else{renderTree();renderTabs();$('editor').hidden=true;}
 log('CF IDE · project console. Type help.');term.write('cf> ');
-await discover();controls();scheduleLsp();
+await discover();openSharedExample();controls();scheduleLsp();
