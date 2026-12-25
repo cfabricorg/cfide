@@ -17,7 +17,6 @@ try{
     const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1280,height:800},hasTouch:mobile,isMobile:mobile,permissions:['clipboard-read','clipboard-write']});
     const page=await context.newPage(),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    await page.addInitScript(()=>localStorage.setItem('cfide.auto-build','false'));
     await page.route('**/api/build',r=>r.fulfill({json:response}));
     await page.goto(url);
     await page.waitForFunction(()=>document.querySelector('#backend').textContent.includes('Local compiler'));
