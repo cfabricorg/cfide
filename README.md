@@ -32,7 +32,7 @@ CodeMirror's current-file suggestions and signature hints remain syntax-based un
 
 ## Examples and terminal I/O
 
-**Files → Examples** has 49 programs covering all 39 frontends in the pinned compiler. The picker preserves edited files and selects the target for each sample. Featured examples include the same sum in C, TypeScript and Python, and Mandelbrot. Selecting a built-in example sets a shareable `#example=` URL; it opens the original bundled sample, not the current private edits. Most use Wasm. Try MiniPerl factorial, Python primes or C echo. The micro languages implement subsets of their namesakes. The picker lists them separately, including MicroForth alongside the separate Typed Forth frontend.
+**Files → Examples** has 49 programs covering all 39 frontends in the pinned compiler. The picker preserves edited files and selects the target for each sample. Featured examples include the same sum in C, TypeScript and Python (each prints `Sum = 5050` using ordinary entry points), and Mandelbrot. Selecting a built-in example sets a shareable `#example=` URL; it opens the original bundled sample, not the current private edits. Most use Wasm. Try MiniPerl factorial, Python primes or C echo. The micro languages implement subsets of their namesakes. The picker lists them separately, including MicroForth alongside the separate Typed Forth frontend.
 
 | Example | Action | Result |
 | --- | --- | --- |

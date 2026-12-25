@@ -45,6 +45,13 @@ try {
   assert.ok(!(await page.locator('#build-output').innerText()).includes('Sum = 5050'));
   await page.click('[data-console=program]');
   await page.getByRole('button',{name:'Bytes',exact:true}).click();assert.match(await page.locator('#analysis').innerText(),/00 61 73 6d/);
+  for(const path of ['examples/sum.ts','examples/sum.py']){
+    await page.click('#clear');await page.locator('#tree [aria-label="'+path+'"]').click();
+    await page.click('#run');
+    await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Sum = 5050'));
+    await page.waitForFunction(()=>!document.querySelector('#run').disabled);
+  }
+  await page.locator('#tree [aria-label="main.c"]').click();
   await page.locator('#target').selectOption('native');await page.getByRole('button',{name:'Run',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#metrics').textContent.includes('Native compiler / host'));
   await page.locator('#target').selectOption('windows');
