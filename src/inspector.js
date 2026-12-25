@@ -1,4 +1,6 @@
 import {address} from './r2.js';
+import {binaryMap,instructionIndex,instructionsAt,offsetText,regionAt} from './binary-map.js';
+import {hexView} from './hex-view.js';
 
 const row=/^([\s│┌└┐┘├┤┬┴┼─╎╭╰<>┊┆┈]*)(0x[\da-f]+)\s+(?:(\|)\s?|([\da-f]+(?:\.\.)?)\s+)?/i;
 const tokens=/0x[\da-f]+|[\w.$@]+|"(?:[^"\\]|\\.)*"|\/\/|;/gi;
@@ -8,37 +10,83 @@ export function inspector(setting,showPane){
   const output=$('analysis'),selector=$('function'),bar=$('view-options');
   const wide=!matchMedia('(max-width:760px)').matches;
   const lines=setting('lines',wide,draw),bytes=setting('bytes',wide,draw);
-  const names=new Map(),locations=new Map();
-  let current,selected,pseudo,focus;
+  const names=new Map(),locations=new Map(),functions=new Map();
+  let current,selected,pseudo,focus,map,ranges=[],hits=[],chosen;
+  const action=document.createElement('button');
+  action.textContent='Show bytes';action.hidden=true;
+  const notice=document.createElement('span');notice.className='mapping-status';
+  const pseudoAction=document.createElement('button');pseudoAction.textContent='Show pseudocode';
+  pseudoAction.onclick=()=>navigate(focus,true);
+  bar.append(action,pseudoAction,notice);
+  function goASM(){
+    if(!chosen)return;
+    selected=chosen.view;focus=chosen.addr;
+    showPane(current.wat?'asm':'code');
+  }
+  const hex=hexView(output,r=>{
+    hits=instructionsAt(ranges,r.start,r.end);
+    // Keep the current function for shared instructions and ranges crossing functions.
+    chosen=hits.find(hit=>hit.view===selected)||hits[0];
+    if(chosen){selected=chosen.view;focus=chosen.addr;}else focus=null;
+    const unique=new Set(hits.map(hit=>hit.addr));
+    const covered=hits.map(hit=>[Math.max(r.start,hit.start),Math.min(r.end,hit.end)]).sort((a,b)=>a[0]-b[0]);
+    let count=0,end=r.start;
+    for(const [a,b] of covered){count+=Math.max(0,b-Math.max(a,end));end=Math.max(end,b);}
+    const unmapped=r.end-r.start-count;
+    const label=chosen?unique.size+' mapped instruction(s) · '+chosen.view.name+(unmapped?' · '+unmapped+' B without instruction':'')+(hits.some(r=>r.relocated)?' · relocated bytes differ':''):
+      regionAt(map,r.start)?.kind==='code'?'No mapped instruction':'No mapped code';
+    return {mapped:!!chosen,label};
+  },goASM);
+  action.onclick=()=>{
+    if(!chosen)return;
+    showPane('bytes');
+  };
+  function chooseInstruction(addr){
+    focus=addr;
+    chosen=ranges.find(r=>r.view===selected&&r.addr===addr);
+    hits=chosen?[chosen]:[];hex.selectRange(chosen);
+    updateAction();
+    for(const el of output.querySelectorAll('.instruction[data-addr]'))el.classList.toggle('current',el.dataset.addr===addr);
+  }
+  function updateAction(){
+    action.hidden=pseudo||!focus;action.disabled=!chosen;
+    pseudoAction.hidden=pseudo||!focus;
+    notice.textContent=pseudo||!focus?'':chosen?'File '+offsetText(chosen.start)+'–'+offsetText(chosen.end-1)+(chosen.relocated?' · relocated bytes differ':''):'No verified file mapping';
+  }
   function reset(result){
-    names.clear();locations.clear();
+    names.clear();locations.clear();functions.clear();
     selector.replaceChildren();
-    selected=focus=null;
+    selected=focus=chosen=null;hits=[];
+    map=binaryMap(result?.bytes,result?.metadata);
+    const shown=new Map();
+    hex.reset(result?.bytes,map);
     for(const view of result?.views||[]){
-      names.set(view.name,view);
+      names.set(view.name,view);functions.set(view.addr,view);shown.set(view,new Set());
       locations.set(view.addr,view);
       selector.add(new Option(view.name+' · '+view.addr,view.addr));
       if(view.addr===result.addr)selected=view;
       for(const line of view.disassembly.split('\n')){
         const match=line.match(row);
-        if(match)locations.set(address(match[2]),view);
+        if(match){const addr=address(match[2]);locations.set(addr,view);shown.get(view).add(addr);}
       }
     }
+    ranges=instructionIndex(result,map).filter(r=>shown.get(r.view)?.has(r.addr));
     current=result;
   }
   function navigate(addr,other=false){
-    selected=locations.get(addr);
-    focus=addr;
+    if(!(other&&addr===focus&&selected))selected=locations.get(addr);
+    focus=addr;hits=[];chosen=null;
     const wantPseudo=other?!pseudo:pseudo;
     const hasLine=wantPseudo&&selected.pseudo.split('\n').some(line=>{
       const match=line.match(row);
       return match&&address(match[2])===addr;
     });
+    if(!hasLine){chosen=ranges.find(r=>r.view===selected&&r.addr===addr);hex.selectRange(chosen);}
     showPane(hasLine?'pseudo':current.wat?'asm':'code');
   }
   selector.onchange=()=>{
-    selected=locations.get(selector.value);
-    focus=null;
+    selected=functions.get(selector.value);
+    focus=chosen=null;hits=[];hex.selectRange(null);
     draw();
   };
   function span(parent,kind,text,addr,other=false){
@@ -74,7 +122,9 @@ export function inspector(setting,showPane){
   }
   function draw(){
     if(!selected)return;
+    updateAction();
     selector.value=selected.addr;
+    const highlighted=new Set(hits.filter(r=>r.view===selected).map(r=>r.addr));
     const text=pseudo?selected.pseudo:selected.disassembly;
     if(!text){output.textContent='No pseudocode for this function.';return;}
     const fragment=document.createDocumentFragment();
@@ -85,12 +135,21 @@ export function inspector(setting,showPane){
       const match=line.match(row);
       if(match){
         const [,prefix,offset,,raw]=match,addr=address(offset);
+        el.dataset.addr=addr;
         if(!pseudo&&lines.checked)span(el,'flow',prefix);
         span(el,'offset',offset,locations.has(addr)?addr:null,true);
+        if(!pseudo){
+          const offsetButton=el.querySelector('button.offset');
+          if(offsetButton){offsetButton.title='Select instruction '+addr;offsetButton.onclick=()=>chooseInstruction(addr);}
+          el.onclick=e=>{
+            if(!e.target.closest('button')&&getSelection()?.isCollapsed)chooseInstruction(addr);
+          };
+        }
         el.append('  ');
         if(!pseudo&&bytes.checked&&raw)span(el,'raw',raw.padEnd(14)+' ');
         body(el,line.slice(match[0].length),!pseudo);
-        if(focus===addr&&!target){target=el;el.classList.add('current');}
+        if(focus===addr&&!target)target=el;
+        if(focus===addr||!pseudo&&highlighted.has(addr))el.classList.add('current');
       }else{
         body(el,lines.checked||pseudo?line:line.replace(/^[\s│┌└─╎<>]+/,''),false);
       }
@@ -103,10 +162,12 @@ export function inspector(setting,showPane){
   return (result,pane)=>{
     if(current!==result)reset(result);
     pseudo=pane==='pseudo';
+    const bytesVisible=pane==='bytes'&&!!result?.bytes;
+    hex.show(bytesVisible);
     const visible=!!selected&&(pseudo||pane==='asm'||(pane==='code'&&!result.wat));
     bar.hidden=!visible;
     output.classList.toggle('listing',visible);
-    if(!visible)return false;
+    if(!visible)return bytesVisible;
     $('columns').hidden=pseudo;
     draw();
     return true;

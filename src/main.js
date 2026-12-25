@@ -203,6 +203,7 @@ function open(path){
     ]}));
   }else{
     previewBinary();
+    setResult({bytes:data,name:path,mode:'Imported binary'});
     if(isWasm(data))inspectBinary(data,path);
   }
   renderTabs();renderTree();scheduleSave();scheduleLsp();
@@ -345,14 +346,13 @@ function preview(id,getBytes){
     const style=getComputedStyle(el);
     ctx.font=style.fontSize+' '+style.fontFamily;
     const width=el.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
-    const count=[16,8,4,2].find(n=>(11+4*n)*ctx.measureText('0').width<=width)||1;
+    const count=[16,8,4,2].find(n=>(13+4*n)*ctx.measureText('0').width<=width)||1;
     if(force||columns!==count)el.textContent=hex(bytes,65536,columns=count);
   }
   new ResizeObserver(()=>paint(false)).observe(el);
   return ()=>paint(true);
 }
 const previewBinary=preview('binary-preview',()=>files.get(active));
-const previewBytes=preview('analysis',()=>pane==='bytes'&&result?.bytes);
 const themeSelect=setting('theme','editor',applyTheme);
 function applyTheme(){
   $('inspect').dataset.theme=themeSelect.value;
@@ -401,7 +401,6 @@ function renderAnalysis(){
   if(displayed)return;
   const missing=r.tool==='r2'?'r2 found no function here. Try r2 /tmp/program in the Linux shell.':
     r.text?'This target emits text. Select a binary output for r2 analysis.':'No r2 analysis for this file.';
-  if(pane==='bytes')return previewBytes();
   $('analysis').textContent=pane==='pseudo'?r.pseudo||missing:
     pane==='asm'?r.disassembly:r.wat||r.disassembly||missing;
 }

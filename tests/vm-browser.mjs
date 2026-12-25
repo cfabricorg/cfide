@@ -42,7 +42,23 @@ try {
     await page.locator('[data-pane='+name+']').click();
     return page.innerText('#analysis');
   };
+  async function checkMappedInstruction(){
+    const offsets=page.locator('#analysis button.offset');
+    let found=false;
+    for(let i=0;i<await offsets.count();i++){
+      await offsets.nth(i).click();
+      if(await page.getByRole('button',{name:'Show bytes',exact:true}).isEnabled()){found=true;break;}
+    }
+    assert.ok(found,'real r2 instruction has a verified file mapping');
+    const fn=await page.inputValue('#function');
+    await page.getByRole('button',{name:'Show bytes',exact:true}).click();
+    assert.ok(await page.locator('.hex-selected').count()>=2);
+    await page.getByRole('button',{name:'Show ASM',exact:true}).click();
+    assert.equal(await page.inputValue('#function'),fn);
+    assert.ok(await page.locator('.instruction.current').count());
+  }
   assert.match(await pane('asm'),/i64.const/);
+  await checkMappedInstruction();
   assert.match(await pane('pseudo'),/entry0|main/);
   assert.match(await page.inputValue('#function'),/^0x/);
   assert.ok(await page.locator('#analysis button.offset').count());
@@ -65,6 +81,7 @@ try {
   await run(/720/);
   await page.getByRole('button',{name:'main.c',exact:true}).first().click();await run(/Guest exit: 0/,'native');
   assert.match(await pane('code'),/\b(ret|addi)\b/);
+  await checkMappedInstruction();
   assert.match(await pane('pseudo'),/main|entry0/);
   await page.locator('#target').selectOption('windows');
   await page.locator('#arch').selectOption('arm64');

@@ -22,7 +22,7 @@ test('hex and Wasm inspection of a valid module',async()=>{
 });
 test('compact hex lines keep offsets and ASCII aligned',()=>{
   const [first,last]=hex(encoder.encode('1234567890'),9,8).split('\n');
-  assert.match(first,/^00000000  31 .*38  12345678$/);
-  assert.match(last,/^00000008  39 +9$/);
+  assert.match(first,/^0x00000000  31 .*38  12345678$/);
+  assert.match(last,/^0x00000008  39 +9$/);
   assert.equal(first.indexOf('12345678'),last.lastIndexOf('9'));
 });
