@@ -130,9 +130,14 @@ try {
   await send('export CFIDE_LAYOUT_TEST=kept; seq 150');
   await shellOutput(/149\s+150\s+\/project #/);
   const originalRows=await rows();
-  await terminal.hover();await page.mouse.wheel(0,-1500);
-  // Wait until the viewport is sufficiently far above the live prompt to
-  // accommodate the larger pane without clamping the top line to the bottom.
+  const bar=terminal.locator('.scrollbar.vertical'),thumb=bar.locator('.slider');
+  const track=await bar.boundingBox(),handle=await thumb.boundingBox();
+  const x=handle.x+handle.width/2;
+  await page.mouse.move(x,handle.y+handle.height/2);
+  await page.mouse.down();
+  await page.mouse.move(x,track.y+track.height*.35,{steps:5});
+  await page.mouse.up();
+  // Choose history far enough above the prompt to fit even when maximized.
   await page.waitForFunction(()=>{
     const first=document.querySelector('#terminal .xterm-rows > div').innerText.trim();
     return /^\d+$/.test(first)&&Number(first)<90;
@@ -141,10 +146,10 @@ try {
   await max.click();
   await page.waitForFunction(n=>document.querySelectorAll('#terminal .xterm-rows>div').length>n,originalRows);
   assert.ok(await focus());
-  assert.equal(await terminal.locator('.xterm-rows > div').first().innerText(),anchor);
+  await page.waitForFunction(a=>document.querySelector('#terminal .xterm-rows>div').innerText===a,anchor);
   await max.click();
   await page.waitForFunction(n=>document.querySelectorAll('#terminal .xterm-rows>div').length===n,originalRows);
-  assert.equal(await terminal.locator('.xterm-rows > div').first().innerText(),anchor);
+  await page.waitForFunction(a=>document.querySelector('#terminal .xterm-rows>div').innerText===a,anchor);
   await send('echo "$CFIDE_LAYOUT_TEST"; stty size');
   await shellOutput(new RegExp('kept\\s+'+originalRows+' \\d+\\s+\\/project #'));
   await send('vi');
@@ -157,7 +162,9 @@ try {
   await shellOutput(/layout test/);
   await max.click();
   await page.waitForFunction(n=>document.querySelectorAll('#terminal .xterm-rows>div').length===n,originalRows);
+  await shellOutput(/layout test/);
   await page.keyboard.press('Escape');
+  await shellOutput(/- No file/);
   await send(':q!');
   await shellOutput(/\/project #\s*$/);
   await send('echo "$CFIDE_LAYOUT_TEST"');
