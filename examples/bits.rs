@@ -5,5 +5,6 @@ fn main() -> i32 {
         count += n & 1;
         n = n >> 1;
     }
-    return count;
+    println!("{}", count);
+    return 0;
 }

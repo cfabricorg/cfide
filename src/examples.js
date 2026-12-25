@@ -13,7 +13,7 @@ const microNames={
 };
 // Compound suffixes distinguish profiles that share a source extension.
 const presets={
-  v:'linux/x64/Object',s:'linux/arm64/Object',dyn:'linux/rv64/Object',
+  lisp:'linux/x64/Object',tforth:'native/Host/Executable',v:'linux/x64/Object',s:'linux/arm64/Object',dyn:'linux/rv64/Object',
   hc:'native/Host/Direct run','vm.wren':'native/Host/Wren VM',
   'native.wren':'native/Host/Native Wren object','micro.py':'emit/FPGA/MicroPython Verilog'
 };
@@ -22,7 +22,8 @@ export function example(path){
   const name=path.split('/').at(-1),ext=name.slice(name.indexOf('.')+1);
   const micro=Object.hasOwn(microNames,ext);
   const label=micro?'Micro'+microNames[ext]:names[ext];
-  const target=targets.get(presets[ext]||'wasm/wasm32/Module');
-  const group=graphics.includes(name)?'Graphics':micro?'Micro languages':'Languages';
-  return {path,name,group,label,target};
+  const target=targets.get((['line.c','stdin.py','stdin.ts'].includes(name)?'native/Host/Executable':presets[ext])||'wasm/wasm32/Module');
+  const interactive=['echo.c','read.c','line.c','stdin.py','stdin.ts'].includes(name);
+  const group=interactive?'Interactive':graphics.includes(name)?'Graphics':micro?'Micro languages':'Languages';
+  return {path,name,group,label,target,interactive};
 }

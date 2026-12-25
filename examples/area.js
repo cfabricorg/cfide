@@ -3,5 +3,7 @@ function area(width, height) {
 }
 
 function main() {
-    return area(12, 9);
+    let result = area(12, 9);
+    console.log(result);
+    return 0;
 }

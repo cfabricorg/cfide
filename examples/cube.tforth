@@ -3,5 +3,5 @@
 ;
 
 : main ( -- i64 )
-    5 cube
+    5 cube . 0
 ;

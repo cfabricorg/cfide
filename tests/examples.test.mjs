@@ -2,6 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {mkdtemp,writeFile,rm,chmod} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
 import {dirname,join,extname} from 'node:path';
 import {buildProject} from '../server/build.mjs';
 import {example} from '../src/examples.js';
@@ -29,9 +32,9 @@ test('the picker covers every registered CFabric frontend',{skip:!registry||!exi
   }
 });
 test('compile and run the example picker programs',{skip:!cf},async()=>{
-  const results={'area.js':108,'bits.rs':5,'cube.tforth':125,'digits.lua':15,'fib.lisp':55,
-    'gcd.fab':21,'power.vala':256,'reverse.go':321,'squares.zig':55,'sum.ts':5050};
-  const printed={'celsius.swift':'30','echo.c':'Name? Hello CF','factorial.pl':'720',
+  const printed={'area.js':'108','bits.rs':'5','digits.lua':'15','gcd.fab':'21','power.vala':'256',
+    'reverse.go':'321','squares.zig':'55','sum.ts':'Sum = 5050','read.c':'Enter text: You typed: CF',
+    'celsius.swift':'30','echo.c':'Name? Hello CF','factorial.pl':'720',
     'hello.ts':'Hello from CFabric!','primes.py':'2\n3\n5\n7\n11\n13\n17\n19',
     'main.c':'Sum = 5050','sum.py':'Sum = 5050','Countdown.java':'3\n2\n1','counter.wren':'7',
     'cubes.chpl':'225','digits.php':'15','distance.mojo':'169','double.cpp':'256','energy.m':'10',
@@ -50,9 +53,28 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
     }
     const bytes=Buffer.from(result.binary,'base64');
     if(target.text){assert.match(bytes.toString(),/module scale /);continue;}
-    if(target.os==='native'){assert.ok(bytes.length>64);continue;}
+    if(target.os==='native'){
+      assert.ok(bytes.length>64);
+      if(target.runnable){
+        const dir=await mkdtemp(join(tmpdir(),'cfide-examples-')),app=join(dir,'program');
+        try{
+          await writeFile(app,bytes);await chmod(app,0o700);
+          const execution=spawnSync('sh',['-c',"printf 'CF\\n' | \"$1\"",'sh',app],{encoding:'utf8',timeout:10000});
+          assert.equal(execution.status,0,name+': '+execution.stderr);
+          assert.match(execution.stdout,{'cube.tforth':/125/,'line.c':/Name\? Hello CF/,'stdin.ts':/You typed:\nCF/,'stdin.py':/You typed:\nCF/}[name]);
+          if(example(path).interactive&&process.platform==='linux'){
+            const terminal=spawnSync('python3',['tests/interactive-pty.py',app,name],{encoding:'utf8',timeout:15000});
+            assert.equal(terminal.status,0,name+': '+terminal.stderr);
+          }
+        }finally{await rm(dir,{recursive:true,force:true});}
+      }
+      continue;
+    }
     if(target.os==='linux'){assert.equal(bytes.readUInt16LE(18),{x64:62,arm64:183,rv64:243}[target.arch]);continue;}
-    const input=[67n,70n,10n],env={getchar:()=>input.shift()??-1n};
+    const input=[67n,70n,10n],env={getchar:()=>input.shift()??-1n,read:(_fd,ptr,len)=>{
+      const data=Uint8Array.from(input.splice(0,Number(len)),Number);
+      new Uint8Array(instance.exports.memory.buffer,Number(ptr),data.length).set(data);return BigInt(data.length);
+    }};
     let text='',colors=0;
     env.log=Math.log;
     env.sin=Math.sin;
@@ -67,7 +89,7 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
       assert.match(text,/\x1b\[38;5;39m█/);
       assert.equal(text.match(/█/g).length,81);
     }else if(example(path).group==='Graphics')assert.ok(colors>100,name);
-    else if(name in results)assert.equal(Number(rc),results[name],name);
     else assert.equal(text.trim(),printed[name],name);
+    assert.equal(Number(rc),0,name+' exit status');
   }
 });

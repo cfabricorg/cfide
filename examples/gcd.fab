@@ -6,4 +6,5 @@ gcd(a: int, b: int) -> int:
     return a
 
 main():
-    return gcd(1071, 462)
+    printf("%lld\n", gcd(1071, 462))
+    return 0

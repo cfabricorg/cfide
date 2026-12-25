@@ -16,6 +16,31 @@ export function stdio(env, memory, write) {
     if(end<0)throw Error('Unterminated string');
     return new TextDecoder().decode(bytes.subarray(0,end));
   }
+  // CFabric's pinned TS ABI: 56-byte CfTsStringPart (kind, value,
+  // length, scratch ASCII); CfTsString literals contain refs, length, UTF-16.
+  // Managed strings and dynamic Any require the full native CORE runtime.
+  env.__cf_ts_log_parts=(ptr,count)=>{
+    const view=new DataView(memory().buffer),parts=[];
+    let units=0;
+    count=Number(count);
+    if(!Number.isSafeInteger(count)||count<0||count>limit/56)throw Error('Invalid TypeScript log parts');
+    for(let i=0;i<count;i++){
+      const at=Number(ptr)+i*56,kind=view.getBigUint64(at,true);
+      let value;
+      if(kind===0n){
+        const address=Number(view.getBigUint64(at+8,true)),length=Number(view.getBigUint64(address+8,true));
+        if(view.getBigUint64(address,true)!==0n||length>limit-units)throw Error('Unsupported or oversized TypeScript string');
+        value='';
+        for(let j=0;j<length;j++)value+=String.fromCharCode(view.getUint16(address+16+j*2,true));
+      }else if(kind===1n)value=String(view.getFloat64(at+8,true));
+      else if(kind===2n)value=view.getBigUint64(at+8,true)?'true':'false';
+      else throw Error('Unsupported TypeScript log part: '+kind);
+      units+=value.length;
+      if(units>left)throw Error('Program output exceeds 1 MiB');
+      parts.push(value);
+    }
+    output(encoder.encode(parts.join('')+'\n'));
+  };
   env.putchar=c=>{output(Uint8Array.of(Number(c)));return c;};
   env.puts=ptr=>output(encoder.encode(string(ptr)+'\n'));
   env.write=(fd,ptr,len)=>Number(fd)===1||Number(fd)===2?
@@ -44,4 +69,5 @@ export function stdio(env, memory, write) {
     });
     return output(encoder.encode(text));
   };
+  return ()=>write(decoder.decode());
 }
