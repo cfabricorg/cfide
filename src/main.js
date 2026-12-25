@@ -10,7 +10,7 @@ import {Terminal} from '@xterm/xterm';
 import {FitAddon} from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import './style.css';
-import {showPanel,shellKeys} from './mobile.js';
+import {showPanel,shellKeys,scrollback} from './mobile.js';
 import {MAX_BYTES, MAX_FILES, validPath, validate, unpack, pack, isText, defaultFiles, database, restore, save, encoder, decoder} from './project.js';
 import {hex,isWasm} from './binary.js';
 import {resolveBuild} from './targets.js';
@@ -43,6 +43,7 @@ const font=setting('font-size',matchMedia('(max-width:760px)').matches?11:12,()=
 const term=new Terminal({convertEol:true,fontSize:Number(font.value),theme:{background:'#101619',foreground:'#e4ecec',cursor:'#9ee3a8'}});
 const fit=new FitAddon(); term.loadAddon(fit); term.open($('terminal'));
 const shellInput=shellKeys(term);
+scrollback(term);
 new ResizeObserver(()=>{if($('terminal').clientWidth)fit.fit();}).observe($('terminal'));
 function resizeShell(){shellWorker?.postMessage({resize:{cols:term.cols,rows:term.rows}});}
 term.onResize(resizeShell);

@@ -92,3 +92,27 @@ export function shellKeys(term){
     return data;
   };
 }
+
+// xterm handles wheel and scrollbar drags. On phones also pan the text itself.
+export function scrollback(term){
+  const el=term.element;
+  let y;
+  term.buffer.onBufferChange(buffer=>{
+    el.classList.toggle('alternate',buffer.type==='alternate');
+    y=null;
+  });
+  el.addEventListener('touchstart',e=>{
+    y=e.touches.length===1&&term.buffer.active.type==='normal'&&!e.target.closest('.scrollbar')
+      ?e.touches[0].clientY:null;
+  },{passive:true});
+  el.addEventListener('touchmove',e=>{
+    if(y==null||term.modes.mouseTrackingMode!=='none'||e.touches.length!==1||!term.buffer.active.baseY)return;
+    const height=el.querySelector('.xterm-screen').clientHeight/term.rows;
+    const lines=Math.trunc((y-e.touches[0].clientY)/height);
+    if(lines){
+      e.preventDefault();
+      term.scrollLines(lines);
+      y-=lines*height;
+    }
+  },{passive:false});
+}
