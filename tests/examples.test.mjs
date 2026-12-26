@@ -9,7 +9,7 @@ import {dirname,join,extname} from 'node:path';
 import {buildProject} from '../server/build.mjs';
 import {example} from '../src/examples.js';
 import {defaultFiles} from '../src/project.js';
-import {stdio} from '../src/stdio.js';
+import {stdio,memoryImports} from '../src/stdio.js';
 
 const cf=process.env.CFABRIC;
 const files=defaultFiles();
@@ -47,7 +47,7 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
     'answer.rb':'42','digits.micro.lua':'15','scale.micro.py':'44','triangle.v':'78',
     'line.c':'Name? Hello CF','multiply.s':''});
   const presets={'list.vm.wren':'native/Host/Wren VM',
-    'savings.dyn':'native/Host/Executable','shared.native.wren':'native/Host/Native Wren executable',
+    'shared.native.wren':'native/Host/Native Wren executable',
     'scale.micro.py':'wasm/wasm32/MicroPython','digits.micro.lua':'wasm/wasm32/MicroLua'};
   for(const [path,data] of files){
     const {name,target,label,interactive,nativeFallback}=example(path);
@@ -70,8 +70,7 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
         await writeFile(app,bytes);await chmod(app,0o700);
         const execution=spawnSync(app,[],{encoding:'utf8',timeout:10000});
         assert.equal(execution.status,0,name+': '+execution.stderr);
-        if(name==='savings.dyn')assert.match(execution.stdout,/4\.000\s+146\.410\s+14\.641\s*$/);
-        else assert.equal(execution.stdout.trim(),'42',name);
+        assert.equal(execution.stdout.trim(),'42',name);
       }finally{await rm(dir,{recursive:true,force:true});}
       continue;
     }
@@ -87,10 +86,11 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
       }
     });
     if(name==='stdin.py')Object.assign(env,{
-      calloc:()=>{const ptr=instance.exports.memory.buffer.byteLength;instance.exports.memory.grow(1);return BigInt(ptr);},
       fflush:()=>0n,exit:code=>{throw Error('Unexpected exit '+code);}
     });
     let text='',colors=0;
+    memoryImports(env,()=>instance.exports.memory);
+    env.log10=Math.log10;env.cos=Math.cos;env.pow=Math.pow;
     env.log=Math.log;
     env.sin=Math.sin;
     env.cf_present=(ptr,w,h)=>{
@@ -100,7 +100,8 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
     stdio(env,()=>instance.exports.memory,t=>text+=t);
     const {instance}=await WebAssembly.instantiate(bytes,{env});
     const rc=instance.exports.main();
-    if(name==='sierpinski.c'){
+    if(name==='savings.dyn')assert.match(text,/4\.000\s+146\.410\s+14\.641\s*$/);
+    else if(name==='sierpinski.c'){
       assert.match(text,/\x1b\[38;5;39m█/);
       assert.equal(text.match(/█/g).length,81);
     }else if(example(path).group==='Graphics')assert.ok(colors>100,name);

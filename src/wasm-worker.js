@@ -1,5 +1,5 @@
 import {wasmText} from './binary.js';
-import {stdio} from './stdio.js';
+import {stdio,memoryImports} from './stdio.js';
 let cachedBytes,cachedModule;
 const handle = async ({data:{action,bytes,preferred}}) => {
   let finishOutput=()=>{};
@@ -27,6 +27,7 @@ const handle = async ({data:{action,bytes,preferred}}) => {
       frame={width,height,pixels:view.slice()};
     };
     const flush=()=>{if(out){self.postMessage({log:out});out='';}};
+    memoryImports(env,()=>instance.exports.memory);
     const finishText=stdio(env,()=>instance.exports.memory,text=>{out+=text;if(out.length>=4096&&!/\x1b(?:\[[0-9;]{0,48})?$/.test(out))flush();});
     finishOutput=()=>{finishText();flush();};
     env.fflush=()=>{flush();return 0n;};
@@ -62,19 +63,7 @@ const handle = async ({data:{action,bytes,preferred}}) => {
       });
       // The Python frontend lowers open/read/close to libc imports. Support only
       // stdin, not an arbitrary virtual filesystem or native Python interpreter.
-      let allocated=0;
       const limit=1024*1024;
-      if(requested.some(i=>i.module==='env'&&i.name==='calloc')){
-        env.calloc=(count,size)=>{
-          const length=count*size;
-          if(count<0n||size<0n||length>BigInt(limit-allocated))throw Error('Wasm stdin allocation limit (1 MiB)');
-          // Grow outside the compiler's statically allocated memory. New pages
-          // are zeroed by WebAssembly; no fabricated pointer into guest data.
-          const memory=instance.exports.memory,ptr=memory.buffer.byteLength,pages=Math.ceil(Math.max(1,Number(length))/65536);
-          if(allocated+pages*65536>limit)throw Error('Wasm stdin allocation limit (1 MiB)');
-          memory.grow(pages);allocated+=pages*65536;return BigInt(ptr);
-        };
-      }
       if(requested.some(i=>i.module==='env'&&i.name==='fread')){
         let open=false;
         function cstring(ptr){
