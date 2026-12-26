@@ -10,6 +10,8 @@ Open the **☰** menu next to Run to choose the platform, architecture, output a
 
 For targets with debug information, enable **Flags → -g** and build. Moving the source cursor highlights matching disassembly and pseudocode rows. The hex view selects the first byte emitted for the line. Lines without a mapping have no highlight.
 
+Click the margin beside a line number, press **F9**, or right-click and choose **Toggle breakpoint**. Red dots mark lines for a future debugger. They persist locally and do not pause Run. See the [debugger plan](doc/debugger.md).
+
 ## Find and refactor
 
 Right-click a symbol, file, tab, instruction, byte or terminal to see actions for that item. **Shift+F10** opens the menu from the keyboard.
