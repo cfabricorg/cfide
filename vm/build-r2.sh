@@ -2,7 +2,7 @@
 # Use the full set of architecture and binary loaders, including Capstone.
 set -eu
 cd "$R2_SRC"
-[ "$(git rev-parse HEAD)" = 3dd9d36273c0473a70315889d9f33ba0d13859b8 ]
+git diff --quiet HEAD --
 export CC="$CROSS_CC" HOST_CC=cc
 cp dist/plugins-cfg/plugins.def.cfg plugins.cfg
 CFLAGS="-Os -ffunction-sections -fdata-sections" ./configure \

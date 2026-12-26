@@ -10,7 +10,22 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  revisions:
+    runs-on: ubuntu-latest
+    outputs:
+      cf: ${{ steps.refs.outputs.cf }}
+      r2: ${{ steps.refs.outputs.r2 }}
+    steps:
+      - id: refs
+        run: |
+          set -eu
+          cf=$(git ls-remote https://github.com/cfabricorg/cfabric.git refs/heads/main | cut -f1)
+          r2=$(git ls-remote https://github.com/radareorg/radare2.git refs/heads/master | cut -f1)
+          [[ "$cf" =~ ^[0-9a-f]{40}$ && "$r2" =~ ^[0-9a-f]{40}$ ]]
+          echo "cf=$cf" >> "$GITHUB_OUTPUT"
+          echo "r2=$r2" >> "$GITHUB_OUTPUT"
   smoke:
+    needs: revisions
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,7 +36,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: cfabricorg/cfabric
-          ref: a8722ab72f755da1eb50425e1e6844aff25b2ee9
+          ref: ${{ needs.revisions.outputs.cf }}
           path: toolchain-source
           persist-credentials: false
       - run: make -C toolchain-source -j2 cfabric cfpkg CF_RT_HTTP=0
@@ -36,6 +51,7 @@ jobs:
         env:
           CFABRIC: ${{ github.workspace }}/toolchain-source/cfabric
   vm-smoke:
+    needs: revisions
     runs-on: ubuntu-latest
     outputs:
       manifest: ${{ steps.manifest.outputs.digest }}
@@ -51,12 +67,12 @@ jobs:
         id: guest-cache
         with:
           path: public/toolchain
-          key: guest-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vm/**', 'src/targets.js', '.github/workflows/ci.yml') }}
+          key: guest-v2-${{ needs.revisions.outputs.cf }}-${{ needs.revisions.outputs.r2 }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vm/**', 'src/targets.js', '.github/workflows/ci.yml') }}
       - uses: actions/checkout@v4
         if: steps.guest-cache.outputs.cache-hit != 'true'
         with:
           repository: cfabricorg/cfabric
-          ref: a8722ab72f755da1eb50425e1e6844aff25b2ee9
+          ref: ${{ needs.revisions.outputs.cf }}
           path: toolchain-source
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -83,7 +99,7 @@ jobs:
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           export CFABRIC_SRC="$GITHUB_WORKSPACE/toolchain-source" TINYEMU_SRC="$GITHUB_WORKSPACE/tinyemu-source"
           export CROSS_CC="$RUNNER_TEMP/riscv64-lp64d--glibc--stable-2024.02-1/bin/riscv64-linux-gcc"
-          sh vm/prepare.sh
+          R2_REF=${{ needs.revisions.outputs.r2 }} sh vm/prepare.sh
       - uses: actions/cache/save@v4
         if: steps.guest-cache.outputs.cache-hit != 'true'
         with:

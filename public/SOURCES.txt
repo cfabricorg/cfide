@@ -5,7 +5,7 @@ The release source includes vm/prepare.sh, vm/build-emulator.sh and the guest
 helper. Build instructions and toolchain versions are in README.md and CI.
 
 CFabric and TinyEMU (see toolchain/*-LICENSE.txt)
-https://github.com/cfabricorg/cfabric/tree/a8722ab72f755da1eb50425e1e6844aff25b2ee9
+https://github.com/cfabricorg/cfabric (exact revision in toolchain/compiler.json)
 https://github.com/fernandotcl/TinyEMU/tree/56ba49be40a3d24b65bcb3ec2180f2bdddd7b0c3
 
 RISC-V guest
@@ -21,7 +21,7 @@ https://github.com/bminor/glibc/tree/e0910f1d3278f05439fb434ee528fc9be1b6bd5e
 See GPL-2 for Linux and BusyBox and LGPL-2.1 for glibc.
 
 radare2 (static RV64 build, see vm/build-r2.sh and toolchain/radare2-licenses.tar.gz)
-https://github.com/radareorg/radare2/tree/3dd9d36273c0473a70315889d9f33ba0d13859b8
+https://github.com/radareorg/radare2 (exact revision in toolchain/radare2.json)
 The matching subprojects/*.wrap files identify dependencies and patches.
 https://github.com/capstone-engine/capstone/tree/5bb929e36bf2edbaac59207f1e8a0eca8724bd35
 https://github.com/radareorg/sdb/tree/2.6.6
