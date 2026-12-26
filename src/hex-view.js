@@ -21,6 +21,7 @@ export function hexView(output,onSelection,onASM,onCursor){
   extend.ariaPressed='false';extend.title='Extend selection with the next tap or click';
   const copyHex=button('Copy hex',()=>copy(selectionHex())),copyOffset=button('Copy offset',()=>copy(offsetText(range().start)));
   const asm=button('Show ASM',onASM);
+  copyHex.id='copy-hex';copyOffset.id='copy-offset';asm.id='show-asm';
   for(const [kind,label] of [['header','Header'],['code','Executable'],['data','Other region'],['unknown','Unknown']]){
     const span=document.createElement('span');span.className='hex-'+kind;span.textContent=label;legend.append(span);
   }
@@ -114,6 +115,12 @@ export function hexView(output,onSelection,onASM,onCursor){
     paintSelection();
   }
   function cell(target){const el=target?.closest?.('.hex-cell');return el&&output.contains(el)?Number(el.dataset.offset):null;}
+  output.addEventListener('contextmenu',e=>{
+    if(!active)return;
+    const n=cell(e.target),r=range();
+    if(n!=null&&(!r||n<r.start||n>=r.end))select(n,false,false);
+    if(e.target.matches('.hex-offset'))e.target.click();
+  });
   output.addEventListener('pointerdown',e=>{
     if(!active||e.button!==0)return;
     mouseClick=false;

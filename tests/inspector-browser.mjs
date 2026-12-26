@@ -33,6 +33,18 @@ try{
     assert.match(await cell(0).getAttribute('class'),/hex-header/);
     assert.match(await cell(24).getAttribute('class'),/hex-code/);
     assert.match(await cell(23).getAttribute('class'),/hex-data/);
+    if(!mobile){
+      await cell(0).click({button:'right'});
+      const menu=page.getByRole('menu');
+      await menu.getByRole('menuitem',{name:'Copy offset'}).click();
+      assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'0x0');
+      await cell(24).click({button:'right'});
+      await menu.getByRole('menuitem',{name:'Show ASM'}).click();
+      await page.locator('#analysis .instruction[data-addr="0x18"]').click({button:'right'});
+      await menu.getByRole('menuitem',{name:'Copy address'}).click();
+      assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'0x18');
+      await page.click('[data-pane=bytes]');
+    }
     if(mobile){
       assert.equal(await page.locator('.hex-row').first().locator('.hex-cell').count(),16);
       await cell(24,1).tap();await page.getByRole('button',{name:'Extend',exact:true}).tap();await cell(26).tap();

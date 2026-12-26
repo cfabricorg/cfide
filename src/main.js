@@ -7,6 +7,7 @@ import {Decoration,keymap} from '@codemirror/view';
 import {invertedEffects,isolateHistory} from '@codemirror/commands';
 import {searchPanelOpen} from '@codemirror/search';
 import {editorSearch} from './editor-search.js';
+import {workspaceMenu} from './workspace-menu.js';
 import {mode,assistance} from './symbols.js';
 import {localReferences,symbolAt} from './references.js';
 import {showReferences} from './symbol-dialog.js';
@@ -1071,12 +1072,13 @@ async function build(run=false,automatic=false) {
 $('build').onclick=()=>build();
 $('run').onclick=()=>build(true);
 $('stop').onclick=()=>job?.abort();
-$('clear').onclick=()=>{
-  if(consoleView==='program'){programTerm.clear();$('run-summary').textContent='';$('run-summary').hidden=true;return;}
-  if(consoleView==='build'){$('build-output').textContent='';showBuildDiagnostics([],files);return;}
+$('clear').onclick=()=>clearConsole(consoleView);
+function clearConsole(view){
+  if(view==='program'){programTerm.clear();$('run-summary').textContent='';$('run-summary').hidden=true;return;}
+  if(view==='build'){$('build-output').textContent='';showBuildDiagnostics([],files);return;}
   term.clear();
   if(!shellWorker&&!job){command='';term.write('\r\x1b[2Kcf> ');}
-};
+}
 function closeShell(){
   shellWorker?.terminate();shellWorker=r2Result=null;
   shellSyncPending?.reject(Error('Linux shell closed'));shellSyncPending=null;
@@ -1192,6 +1194,9 @@ term.onData(data=>{
       if(command){command=command.slice(0,-1);term.write('\b \b');}
     }else if(char>=' '&&char<='~'&&command.length<256){command+=char;term.write(char);}
   }
+});
+workspaceMenu({editor,find,analyze:analyzeLsp,term,programTerm,clearConsole,
+  downloadFile(path){const data=snapshot().get(path);if(data)download(path.split('/').at(-1),data);}
 });
 try{
   db=await database();const saved=await restore(db);

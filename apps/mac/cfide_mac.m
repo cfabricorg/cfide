@@ -33,6 +33,10 @@
 }
 
 - (NSView *)hitTest:(NSPoint)point {
+  // Let WebKit handle the workspace context menu on the draggable header too.
+  NSEvent *event = NSApp.currentEvent;
+  if (event.type == NSEventTypeRightMouseDown || event.type == NSEventTypeRightMouseUp ||
+      (event.type == NSEventTypeLeftMouseDown && (event.modifierFlags & NSEventModifierFlagControl))) return nil;
   NSPoint p = [self convertPoint:point fromView:self.superview];
   if (!NSPointInRect(p, self.bounds)) return nil;
   // Until layout arrives (including during resize), only take the native strip.
@@ -54,7 +58,7 @@
 }
 @end
 
-@interface CFIDEAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate>
+@interface CFIDEAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, WKUIDelegate>
 @property(nonatomic, strong) NSWindow *window;
 @property(nonatomic, strong) WKWebView *webView;
 @property(nonatomic, strong) NSTask *serverTask;
@@ -91,6 +95,18 @@ static NSString *FirstLineWithPrefix(NSPipe *pipe, NSTimeInterval timeout) {
 }
 
 @implementation CFIDEAppDelegate
+
+// WKWebView otherwise cancels confirmations, including Delete file.
+- (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSString *)message
+    initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))completionHandler {
+  NSAlert *alert = [[NSAlert alloc] init];
+  alert.messageText = message;
+  [alert addButtonWithTitle:@"Cancel"];
+  [alert addButtonWithTitle:@"OK"];
+  [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
+    completionHandler(response == NSAlertSecondButtonReturn);
+  }];
+}
 
 - (BOOL)startServerWithError:(NSString **)err {
   NSString *node = @"/usr/bin/env";
@@ -180,6 +196,7 @@ static NSString *FirstLineWithPrefix(NSPipe *pipe, NSTimeInterval timeout) {
   titlebar.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   [cfg.userContentController addScriptMessageHandler:titlebar name:@"cfideHost"];
   self.webView = [[WKWebView alloc] initWithFrame:content.bounds configuration:cfg];
+  self.webView.UIDelegate = self;
   self.webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   // No web-style text selection or drag-out before the page flags itself.
   self.webView.allowsMagnification = NO;

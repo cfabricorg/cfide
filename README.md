@@ -8,6 +8,8 @@ The first build downloads about 17 MB. Compilation happens locally. Projects sta
 
 ## Find and refactor
 
+Right-click a symbol, file, tab, instruction, byte or terminal to see actions for that item. **Shift+F10** opens the menu from the keyboard.
+
 Press **Cmd+F** (Ctrl+F on Linux and Windows) in the editor for file search, project search and actions on the symbol at the cursor. Add **Shift** to search the project directly. Enable **Vi mode** in the **cf** menu to use these commands.
 
 | Action | Shortcut | Vi |
