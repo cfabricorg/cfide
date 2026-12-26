@@ -48,6 +48,12 @@ try{
   assert.ok(await dots.nth(3).evaluate(el=>el.classList.contains('marked')));
   await page.click('#tree [aria-label="examples/sum.ts"]');
   assert.equal(await marked.count(),0);
+  const closeFile=()=>page.evaluate(()=>window.dispatchEvent(new Event('cfide-close-file')));
+  await closeFile();
+  assert.equal(await page.textContent('#path'),'main.c');
+  await closeFile();
+  await closeFile();
+  assert.equal(await page.textContent('#path'),'No file open');
   await page.click('#tree [aria-label="main.c"]');
   await page.waitForFunction(()=>document.querySelector('#saved').textContent==='Saved locally');
   await page.reload();await marked.waitFor();

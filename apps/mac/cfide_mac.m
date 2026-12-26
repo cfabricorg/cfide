@@ -172,7 +172,33 @@ static NSString *FirstLineWithPrefix(NSPipe *pipe, NSTimeInterval timeout) {
   return YES;
 }
 
+- (void)confirmQuit:(id)sender {
+  if (self.window.attachedSheet) return;
+  NSAlert *alert = [[NSAlert alloc] init];
+  alert.messageText = @"Quit cfide?";
+  [alert addButtonWithTitle:@"Cancel"];
+  [alert addButtonWithTitle:@"Quit"];
+  [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
+    if (response == NSAlertSecondButtonReturn) [NSApp terminate:nil];
+  }];
+}
+
+- (void)closeFile:(id)sender {
+  if (self.window.attachedSheet) return;
+  [self.webView evaluateJavaScript:@"window.dispatchEvent(new Event('cfide-close-file'))"
+                completionHandler:nil];
+}
+
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
+  NSMenu *bar = [[NSMenu alloc] init];
+  NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"cfide"];
+  [bar addItemWithTitle:@"cfide" action:nil keyEquivalent:@""].submenu = appMenu;
+  [appMenu addItemWithTitle:@"Quit cfide…" action:@selector(confirmQuit:) keyEquivalent:@"q"].target = self;
+  NSMenu *fileMenu = [[NSMenu alloc] initWithTitle:@"File"];
+  [bar addItemWithTitle:@"File" action:nil keyEquivalent:@""].submenu = fileMenu;
+  [fileMenu addItemWithTitle:@"Close File" action:@selector(closeFile:) keyEquivalent:@"w"].target = self;
+  NSApp.mainMenu = bar;
+
   NSRect frame = NSMakeRect(0, 0, 1180, 780);
   self.window = [[NSWindow alloc]
       initWithContentRect:frame

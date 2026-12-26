@@ -405,6 +405,9 @@ function open(path,changed=false,keepEntry=false){
   }
   renderTabs();renderTree();scheduleSave();controls();scheduleLsp();
 }
+window.addEventListener('cfide-close-file',()=>{
+  if(active&&!document.querySelector('dialog[open]'))close(active);
+});
 function close(path){
   tabs=tabs.filter(p=>p!==path);
   if(active===path){
