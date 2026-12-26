@@ -16,6 +16,9 @@ Press **Cmd+F** (Ctrl+F on Linux and Windows) in the editor for file search, pro
 
 | Action | Shortcut | Vi |
 | --- | --- | --- |
+| Select whole lines | | `V` (Shift+V), then `j` or `k` |
+| Yank and paste | | `y` on a selection or `yy` for one line, then `p` |
+| Set and revisit a mark | | `ma` then `'a` for mark a, or `m'` then `''` |
 | Find in file | Cmd+F | `/pattern` or `:find text` |
 | Find in project | Cmd+Shift+F | `:grep text` |
 | Go to definition | F12 | `gd` or `:definition` |

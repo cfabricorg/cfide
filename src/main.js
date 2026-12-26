@@ -247,7 +247,14 @@ function markEditor(){
   editor.dispatch(setDiagnostics(editor.state,[...marks,...lspMarks]));
 }
 const keys=new Compartment();
-const vi=setting('vi',false,()=>editor.dispatch({effects:keys.reconfigure(vi.checked?vim():[])}));
+const viKeys=vim({status:true});
+// Vim reads the previous jump for '' and double backtick, but ignores m'.
+Vim.defineAction('markJump',cm=>{
+  const cursor=cm.getCursor();
+  Vim.getVimGlobalState_().jumpList.add(cm,cursor,cursor);
+});
+Vim.mapCommand("m'",'action','markJump',{}, {context:'normal'});
+const vi=setting('vi',false,()=>editor.dispatch({effects:keys.reconfigure(vi.checked?viKeys:[])}));
 const auto=setting('auto-build',true,()=>{
   if(auto.checked){liveUnavailable=false;if(resultRevision!==revision||buildError)live.request();}
   else{live.cancel();if(!job||automaticRun)stopLiveGuest();if(automaticRun)job?.abort();}
@@ -365,7 +372,7 @@ function open(path,changed=false,keepEntry=false){
   $('binary-preview').hidden=text;
   if(text){
     editor.setState(EditorState.create({doc:decoder.decode(data),extensions:[
-      keys.of(vi.checked?vim():[]),basicSetup,sourceHighlight,editorColors.of(editorStyle()),mode(path),assistance(),lintGutter(),
+      keys.of(vi.checked?viKeys:[]),basicSetup,sourceHighlight,editorColors.of(editorStyle()),mode(path),assistance(),lintGutter(),
       relatedHistory,keymap.of([{key:'F12',run:()=>{analyzeLsp('definition');return true;}},{key:'Shift-F12',run:()=>{analyzeLsp('references');return true;}},
         {key:'F2',run:()=>{analyzeLsp('rename');return true;}}]),
       EditorView.contentAttributes.of({autocorrect:'off',autocapitalize:'off'}),
