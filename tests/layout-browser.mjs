@@ -58,6 +58,13 @@ export async function desktopLayout(page){
   const terminal=pane('terminal');
   const rows=()=>terminal.locator('.xterm-rows > div').count();
   const focus=()=>terminal.locator('.xterm-helper-textarea').evaluate(el=>el===document.activeElement);
+  // Reset changes the grid synchronously. xterm fits and draws the new
+  // rows on subsequent frames, so don't record the previous layout's count.
+  await page.waitForFunction(()=>{
+    const pane=document.querySelector('#terminal'),rows=pane.querySelector('.xterm-rows');
+    const height=rows.firstElementChild?.offsetHeight;
+    return height>0&&rows.childElementCount===Math.floor(pane.clientHeight/height);
+  });
   await terminal.locator('.xterm-helper-textarea').focus();
   await page.keyboard.type('l');
   const handle=await terminal.locator('.xterm').elementHandle(),originalRows=await rows();
