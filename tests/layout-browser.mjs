@@ -39,7 +39,9 @@ export async function desktopLayout(page){
   const saved=await sizes();
   await page.reload();await pane('editor').locator('.cm-content').waitFor();
   assert.deepEqual(await sizes(),saved);
-  assert.ok(await page.locator('#work .panel-nav #toggle-files + [data-maximize=work]').isVisible());
+  assert.ok(await pane('toggle-files').locator('svg').isVisible());
+  const filesButton=await pane('toggle-files').boundingBox();
+  assert.ok(filesButton.x+filesButton.width<=(await pane('tabs').boundingBox()).x);
   await pane('toggle-files').click();
   assert.ok(await pane('files').isHidden()&&await pane('files-divider').isHidden());
   await pane('toggle-files').click();
