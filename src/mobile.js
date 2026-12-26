@@ -22,17 +22,8 @@ viewport?.addEventListener('scroll',fitScreen);
 window.addEventListener('resize',fitScreen);
 fitScreen();
 
-function settings(open){
-  $('configure').setAttribute('aria-expanded',String(open));
-}
-$('configure').onclick=()=>settings($('configure').ariaExpanded!=='true');
-document.addEventListener('pointerdown',e=>{
-  if($('configure').ariaExpanded==='true'&&!e.target.closest('#settings,#configure'))settings(false);
-});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')settings(false);});
-
 export function showPanel(view,split=body.classList.contains('split')){
-  settings(false);
+  $('settings').hidePopover();
   revealPanel(view);
   if(view==='files'||view==='work')split=false;
   else companion=view;

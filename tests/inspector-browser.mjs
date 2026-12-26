@@ -77,12 +77,13 @@ try{
     await page.getByRole('button',{name:'Go',exact:true}).click();
     assert.equal(await page.locator('.hex-selected').count(),2);
     assert.match(await page.locator('.hex-status').innerText(),/0x1a/);
-    await page.click('.brand');
-    await page.click('#menu #options summary');
+    assert.ok(await page.isHidden('#target'));
+    await page.getByRole('button',{name:'Build target and options'}).click();
+    await page.click('#options summary');
     assert.ok(await page.getByLabel('--wasm-names',{exact:true}).isChecked());
-    assert.equal(await page.locator('#menu').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+    assert.equal(await page.locator('#settings').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
     await page.keyboard.press('Escape');
-    assert.ok(await page.locator('#menu').isHidden());
+    assert.ok(await page.locator('#settings').isHidden());
     assert.deepEqual(errors,[]);
     await context.close();
   }
@@ -105,16 +106,17 @@ try{
         const excluded=(x,y)=>controls.some(([l,t,w,h])=>x>=l&&x<l+w&&y>=t&&y<t+h);
         const rect=id=>document.querySelector(id).getBoundingClientRect();
         return header[3]===rect('header').height&&!excluded(400,15)&&
-          ['.brand','#run','#target','#format'].every(id=>{
+          ['.brand','#run','#configure'].every(id=>{
             const r=rect(id);return excluded(r.x+r.width/2,r.y+r.height/2);
           });
       }),true);
     }
+    await page.click('#configure');
     await page.selectOption('#target','linux');
     await page.selectOption('#arch','x64');
     await page.selectOption('#format','Object');
-    await page.click('.brand');await page.click('#menu #options summary');
-    assert.ok(await page.evaluate(()=>document.querySelector('#menu').getBoundingClientRect().top>=
+    await page.click('#options summary');
+    assert.ok(await page.evaluate(()=>document.querySelector('#settings').getBoundingClientRect().top>=
       document.querySelector('header').getBoundingClientRect().bottom));
     await page.getByLabel('-g',{exact:true}).check();
     await page.keyboard.press('Escape');

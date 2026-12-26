@@ -67,12 +67,16 @@ try {
     await page.waitForFunction(()=>!document.querySelector('#run').disabled);
   }
   await page.locator('#tree [aria-label="main.c"]').click();
+  await page.click('#configure');
   await page.locator('#target').selectOption('native');await page.getByRole('button',{name:'Run',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#metrics').textContent.includes('Native compiler / host'));
+  await page.click('#configure');
   await page.locator('#target').selectOption('windows');
+  await page.keyboard.press('Escape');
   await page.click('[data-pane=details]');assert.ok(await page.locator('#download').isVisible());await page.click('[data-pane=code]');
   assert.equal(await page.locator('#build-status').getAttribute('data-stale'),'true');
   assert.equal(await page.locator('#run').isDisabled(),true);
+  await page.click('#configure');
   await page.locator('#arch').selectOption('arm64');
   await page.locator('#format').selectOption('Object');
   assert.match(await page.locator('#invocation').innerText(),/--target=arm64-windows -c/);
@@ -80,9 +84,10 @@ try {
   await page.waitForFunction(()=>document.querySelector('#build-status').textContent==='Up to date');
   await page.getByRole('button',{name:'Bytes',exact:true}).click();
   assert.match(await page.locator('#analysis').innerText(),/64 aa/);
+  await page.click('#configure');
   await page.locator('#target').selectOption('linux');
   await page.locator('#arch').selectOption('rv64');
-  await page.click('.brand');await page.click('#menu #options summary');
+  await page.click('#options summary');
   await page.getByLabel('--zbb',{exact:true}).check();
   await page.keyboard.press('Escape');
   assert.match(await page.locator('#invocation').innerText(),/--zbb/);
@@ -94,8 +99,10 @@ try {
     await page.keyboard.type('r2 afl');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>document.querySelector('#terminal').innerText.includes('sym.main'));
   }
+  await page.click('#configure');
   await page.locator('#target').selectOption('emit');
   await page.locator('#arch').selectOption('LLVM');
+  await page.keyboard.press('Escape');
   await page.locator('[data-pane=code]').click();
   await page.locator('#build').click();
   await page.waitForFunction(()=>document.querySelector('#build-status').textContent==='Up to date');

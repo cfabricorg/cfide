@@ -55,8 +55,9 @@ try{
   assert.equal(requests.length,2);
   // Change source, target and flags while the old request is still in flight.
   await page.keyboard.insertText('// latest');
+  await page.click('#configure');
   await page.selectOption('#target','emit');await page.selectOption('#arch','LLVM');
-  await page.click('.brand');await page.click('#menu #options summary');
+  await page.click('#options summary');
   await page.getByLabel('--stats',{exact:true}).check();
   await page.keyboard.press('Escape');await editor.focus();
   await page.waitForTimeout(350);

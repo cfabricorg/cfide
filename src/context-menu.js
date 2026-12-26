@@ -35,7 +35,7 @@ export function contextMenu(render){
     const anchor=render({target,x,y,keyboard,add,group,title});
     if(anchor){x=anchor.left;y=anchor.bottom;}
     if(!menu.querySelector('button'))return;
-    (target.closest('dialog[open]')||document.body).append(menu);
+    (target.closest('dialog[open],#settings')||document.body).append(menu);
     menu.showPopover();
     const viewport=window.visualViewport;
     const top=viewport?.offsetTop||0,left=viewport?.offsetLeft||0;

@@ -6,7 +6,7 @@ Write, compile and run code in your browser with [CFabric](https://github.com/cf
 
 The first build downloads about 17 MB. Compilation happens locally. Projects stay in this browser, so use **cf → Export project ZIP** for backups.
 
-Press **Cmd+S** (Ctrl+S on Linux and Windows) in the editor to save locally and build the project.
+Open the **☰** menu next to Run to choose the platform, architecture, output and compiler flags. Press **Cmd+S** (Ctrl+S on Linux and Windows) in the editor to save locally and build the project.
 
 ## Find and refactor
 

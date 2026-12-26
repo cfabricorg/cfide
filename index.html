@@ -16,7 +16,6 @@
     <label>Auto-build <input id="auto-build" type="checkbox" checked></label>
     <label>Build delay <select id="build-delay"><option value="300">0.3 s</option><option value="1000">1 s</option><option value="2000">2 s</option><option value="5000">5 s</option></select></label>
     <label>Auto-run (Wasm) <input id="auto-run" type="checkbox"></label>
-    <details id="options"><summary>Flags</summary><div id="flags"></div></details>
     <label>VM RAM (MiB) <select id="vm-ram"><option>128</option><option>256</option><option>384</option><option>512</option><option>1024</option></select></label>
     <label>Accent <select id="accent"><option value="blue">Blue</option><option value="green">Green</option><option value="red">Red</option><option value="purple">Purple</option></select></label>
     <label>Editor theme <select id="editor-theme"><option value="one">One Dark</option><option value="editor">Original</option><option value="gb">Game Boy</option></select></label>
@@ -28,14 +27,16 @@
     <a href="https://github.com/cfabricorg/cfide" target="_blank" rel="noopener">CF IDE source ↗</a>
   </div>
   <button id="toggle-files" aria-controls="files" aria-expanded="true">Files</button>
-  <button id="configure" aria-controls="settings" aria-expanded="false" aria-label="Compiler settings"><span></span> ▾</button>
-  <div id="settings">
-    <span id="backend" role="status">Browser · local project</span>
+  <span id="backend" role="status">Browser · local project</span>
+  <button id="configure" popovertarget="settings" aria-label="Build target and options" title="Build target and options"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+  <div id="settings" popover>
+    <strong>Build target and options</strong>
     <div class="toolbar">
       <label>Platform<select id="target"></select></label>
       <label>Architecture<select id="arch"></select></label>
       <label>Output<select id="format"></select></label>
     </div>
+    <details id="options"><summary>Flags</summary><div id="flags"></div></details>
   </div>
   <div class="actions">
     <button id="build">Build</button>

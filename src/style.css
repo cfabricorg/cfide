@@ -3,7 +3,7 @@ header>*{min-width:0}
 /* App-hosted: the transparent titlebar overlays the header, so push the
    header content below the traffic lights. */
 html[data-host=mac] header{padding-top:2.1rem;cursor:grab;-webkit-user-select:none;user-select:none}
-html[data-host=mac] header :is(.toolbar label,#menu){cursor:auto}
+html[data-host=mac] header :is(.toolbar label,#menu,#settings){cursor:auto}
 html[data-host=mac] header button,html[data-host=mac] header select,html[data-host=mac] header summary,html[data-host=mac] header a{cursor:pointer}.brand{font-weight:700;font-size:1.15rem;white-space:nowrap}.mark{font-family:monospace;color:var(--accent);border:1px solid var(--accent);border-radius:4px;padding:0 .3rem;line-height:1.5;display:inline-flex;align-items:center}#backend{color:var(--muted);font-size:.82rem;flex:1 1 9rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.toolbar{display:flex;gap:.4rem;flex-wrap:wrap}main{display:grid;grid-template-columns:var(--files-size,17%) var(--gutter) minmax(0,var(--editor-size,1.3fr)) var(--gutter) minmax(0,1fr);grid-template-rows:minmax(0,1fr) var(--gutter) var(--output-size,28%);grid-template-areas:"files files-divider work editor-divider inspect" "files files-divider output-divider output-divider output-divider" "files files-divider output output output";--gutter:12px;flex:1;min-height:0}aside,#work,#inspect,#output{min-height:0;min-width:0;background:var(--panel);display:flex;flex-direction:column;border-right:1px solid var(--line)}aside{grid-area:files;overflow:auto}#work{grid-area:work}#inspect{grid-area:inspect}#output{grid-area:output;border-top:1px solid var(--line);background:#101619}.panel-title,nav,footer{display:flex;align-items:center;gap:.35rem;padding:.45rem .6rem;border-bottom:1px solid var(--line);min-height:38px}.panel-title{justify-content:space-between;font-weight:600}.panel-title button{font-weight:400;padding:.2rem .5rem}#tree{padding:.25rem;overflow:auto}.file-row{display:flex;align-items:center}.file-row button:first-child{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.file-row button{border:0;background:transparent;padding:.42rem}.file-row.active{background:color-mix(in srgb,var(--accent) 18%,var(--panel));border-radius:4px;color:var(--accent)}.folder{color:var(--muted);padding:.3rem .4rem;font-size:.85rem}.hint{color:var(--muted);font-size:.8rem;margin:.75rem;line-height:1.4}nav{overflow-x:auto;flex-shrink:0}nav button{white-space:nowrap;background:transparent;border-color:transparent}.selected{color:var(--accent)!important;border-bottom-color:var(--accent)!important}#tabs .tab{display:flex;align-items:center;white-space:nowrap;border-bottom:2px solid transparent}#tabs .tab button{padding:.3rem .45rem}#editor{flex:1;min-height:0;overflow:hidden}.cm-editor{height:100%;font-size:14px}.cm-scroller{overflow:auto;font-family:ui-monospace,SFMono-Regular,Consolas,monospace!important}.cm-gutters{border:0!important}footer{min-height:25px;font-size:.78rem;color:var(--muted);justify-content:space-between;border-top:1px solid var(--line);border-bottom:0}pre{margin:0;white-space:pre;overflow:auto;padding:.75rem;font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}#analysis,#binary-preview{flex:1}#metrics{display:flex;gap:.35rem;flex-wrap:wrap;padding:.5rem;border-bottom:1px solid var(--line);color:var(--muted);font-size:.78rem}#metrics span{background:#202b30;padding:.25rem .4rem;border-radius:4px}#download{align-self:flex-end;margin:.5rem}#terminal{flex:1;min-height:0;margin:.4rem;overflow:hidden}[hidden]{display:none!important}.dragover{outline:2px dashed var(--accent);outline-offset:-3px}
 /* App-hosted: behave like a native app, not a web page. No accidental text
    selection or drag-out, except where selecting genuinely helps. */
@@ -22,9 +22,18 @@ html[data-host=mac] img,html[data-host=mac] a{-webkit-user-drag:none}
 #flags label:hover{background:#28373a;color:var(--accent)}
 #file-status{overflow-wrap:anywhere;overflow:auto}
 #file-status:empty{display:none}
-#settings{display:contents}
+#configure{display:flex;align-items:center;gap:8px;min-width:0}
+#configure svg{width:18px;height:18px;flex:none}
+#configure span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#configure:has(+ #settings:popover-open){border-color:var(--accent)}
+#settings:popover-open{display:grid;gap:12px;padding:14px;width:min(350px,94vw);left:auto;right:max(8px,env(safe-area-inset-right))}
+#settings .toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#settings .toolbar>label:first-child{grid-column:1/-1}
+#settings select{width:100%;max-width:none}
+#settings summary{cursor:pointer;padding:6px 0}
+#settings input{accent-color:var(--accent)}
 .actions{display:flex;gap:.4rem}
-#configure,#panels,#divider,#keys{display:none}
+#panels,#divider,#keys{display:none}
 .actions :is(#run,#stop){display:grid;place-items:center;min-width:40px;padding:.4rem}
 .actions :is(#run,#stop) svg{width:18px;height:18px;}
 
@@ -67,13 +76,9 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
   #toggle-files,.brand span+span{display:none}
   .mark{display:block;font-size:18px;border:0;padding:0 4px}
   #configure{display:flex;gap:5px;align-items:center;flex:1;min-width:0;background:transparent;color:var(--muted);justify-content:space-between}
-  #configure span,#path{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-  #configure[aria-expanded=false]+#settings{display:none}
-  #settings{display:grid;position:absolute;inset:100% 0 auto;gap:12px;padding:14px;max-height:calc(var(--height,100dvh) - 70px);
-    overflow:auto;background:var(--panel);box-shadow:0 16px 24px #0006;border-bottom:1px solid var(--line)}
-  .toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  #backend{display:none}
+  #path{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   .toolbar>label{font-size:12px}
-  .toolbar>label:first-child{grid-column:1/-1}
   .toolbar select{width:100%;min-width:0;max-width:none;font-size:16px}
   #invocation{white-space:pre-wrap;overflow-wrap:anywhere;padding:0;margin:0;border:none;line-height:1.5}
   #flags label{min-height:40px}
@@ -147,7 +152,8 @@ html{touch-action:pan-x pan-y;overscroll-behavior:none}
 #png{align-self:flex-end;margin:.5rem}
 
 .brand{display:flex;align-items:center;gap:4px;padding:3px;background:transparent;border-color:transparent}
-#menu{--menu-y:52px;margin:0;inset:calc(var(--top,0px) + var(--menu-y) + env(safe-area-inset-top)) auto auto max(8px,env(safe-area-inset-left));width:min(265px,94vw);max-height:calc(var(--height,100dvh) - var(--menu-y) - 18px);background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 30px #0007;padding:6px}
+header{--menu-y:52px}
+#menu,#settings{margin:0;inset:calc(var(--top,0px) + var(--menu-y) + env(safe-area-inset-top)) auto auto max(8px,env(safe-area-inset-left));width:min(265px,94vw);max-height:calc(var(--height,100dvh) - var(--menu-y) - 18px);background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 30px #0007;padding:6px}
 #menu>*{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;padding:6px 10px;border:0;border-radius:4px;background:transparent;text-decoration:none}
 #menu>*:hover{background:#253339}
 #menu a{color:#a9c8ff}

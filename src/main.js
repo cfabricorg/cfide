@@ -38,7 +38,7 @@ if(macHost){
   const header=document.querySelector('header');
   const elements=[header,...header.querySelectorAll(':scope > button,.actions button,.toolbar label,#settings')];
   const layout=new ResizeObserver(()=>{
-    $('menu').style.setProperty('--menu-y',header.getBoundingClientRect().height+'px');
+    header.style.setProperty('--menu-y',header.getBoundingClientRect().height+'px');
     const boxes=elements.flatMap(el=>[...el.getClientRects()].map(r=>[r.x,r.y,r.width,r.height]));
     macHost.postMessage(boxes);
   });

@@ -57,7 +57,7 @@ try {
   await page.keyboard.press('Escape');
   async function run(expected,target='wasm'){
     await page.locator('#clear').click();
-    if(target)await page.locator('#target').selectOption(target);
+    if(target){await page.click('#configure');await page.locator('#target').selectOption(target);}
     await page.locator('#run').click();
     await page.waitForFunction(()=>document.querySelector('#run').disabled,{},{timeout:10000});
     await page.waitForFunction(()=>!document.querySelector('#run').disabled,{},{timeout:120000});
@@ -117,9 +117,11 @@ try {
   assert.match(await pane('code'),/\b(ret|addi)\b/);
   await checkMappedInstruction();
   assert.match(await pane('pseudo'),/main|entry0/);
+  await page.click('#configure');
   await page.locator('#target').selectOption('windows');
   await page.locator('#arch').selectOption('arm64');
   await page.locator('#format').selectOption('Object');
+  await page.keyboard.press('Escape');
   await page.locator('[data-pane=bytes]').click();
   await page.locator('#build').click();
   await page.waitForFunction(()=>document.querySelector('#build-status').textContent==='Up to date',null,{timeout:120000});
@@ -208,6 +210,7 @@ try {
   await page.locator('#file-input').setInputFiles({name:'ask.c',mimeType:'text/plain',
     buffer:Buffer.from('#include <stdio.h>\nint main(void){char name[64];printf("Name? ");if(fgets(name,sizeof(name),stdin))printf("Hello %s",name);return 0;}')});
   await page.waitForFunction(()=>document.querySelector('#path').textContent==='ask.c');
+  await page.click('#configure');
   await page.selectOption('#target','native');
   await page.click('#run');
   await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Name?'),{},{timeout:60000});
@@ -228,6 +231,7 @@ try {
     await page.waitForFunction(path=>document.querySelector('#path').textContent===path,'examples/'+name);
     await run(expected,null);
   }
+  await page.click('#configure');
   await page.selectOption('#target','emit');
   await page.selectOption('#arch','FPGA');
   await page.selectOption('#format','MicroPython Verilog');

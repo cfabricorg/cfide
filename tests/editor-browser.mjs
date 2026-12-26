@@ -80,9 +80,11 @@ try{
   await right('#terminal .xterm-screen');await item('Select all').click();
   await right('#terminal .xterm-screen');await item('Copy').click();
   assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/project console/);
+  await page.click('#configure');
   await right('#target');await item('Linux').click();
   assert.equal(await page.inputValue('#target'),'linux');
   await page.selectOption('#target','wasm');
+  await press('Escape');
   await page.mouse.click(1177,777,{button:'right'});
   const bounds=await menu.boundingBox();
   assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=1180&&bounds.y+bounds.height<=780);
