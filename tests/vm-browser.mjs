@@ -35,13 +35,13 @@ try {
   assert.doesNotMatch(await page.locator('#program-output').textContent(),/Sum = 5050/);
   const editor=page.locator('.cm-content');
   await editor.focus();
-  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('ControlOrMeta+Home');
   await page.keyboard.insertText('invalid!\n');
   assert.equal(await page.locator('#build-status').getAttribute('data-stale'),'true');
   await page.waitForFunction(()=>document.querySelector('#build-status').textContent.includes('Build failed'),null,{timeout:120000});
   await page.click('[data-pane=details]');assert.ok(await page.isVisible('#download'));await page.click('[data-pane=code]');await editor.focus();
   assert.doesNotMatch(await page.locator('#build-output').textContent(),/Booting reusable RISC-V Linux/);
-  await page.keyboard.press('Control+z');
+  await page.keyboard.press('ControlOrMeta+z');
   await page.waitForFunction(()=>document.querySelector('#build-status').textContent==='Up to date',null,{timeout:120000});
   assert.doesNotMatch(await page.locator('#build-output').textContent(),/Booting reusable RISC-V Linux/);
   assert.ok(await editor.evaluate(el=>document.activeElement===el));
@@ -260,7 +260,7 @@ try {
   await tap('#split');
   await tap('#panels [data-view=work]');
   await phone.locator('#editor .cm-content').focus();
-  await phone.keyboard.press('Control+Home');
+  await phone.keyboard.press('ControlOrMeta+Home');
   await phone.keyboard.type('# fresh edit');
   await phone.keyboard.press('Enter');
   await tap('#panels [data-view=output]');

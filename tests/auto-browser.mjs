@@ -41,7 +41,7 @@ try{
   assert.match(await page.locator('#metrics').innerText(),/Compiler · 1.25 ms/);
   assert.match(await page.locator('#metrics').innerText(),/Wall · .* ms/);
   const editor=page.locator('.cm-content');
-  await editor.focus();await page.keyboard.press('Control+End');
+  await editor.focus();await page.keyboard.press('ControlOrMeta+End');
   hold=true;
   await page.keyboard.insertText(' ');await page.keyboard.insertText(' ');await page.keyboard.insertText(' ');
   assert.equal(await stale(),'true');
@@ -79,7 +79,7 @@ try{
   await page.locator('#file-input').setInputFiles({name:'common.h',mimeType:'text/plain',buffer:Buffer.from('#define N 42')});
   await waitN(6);await fresh();
   assert.equal(requests[5].path,'main.c');
-  await editor.focus();await page.keyboard.press('Control+End');await page.keyboard.insertText('0');
+  await editor.focus();await page.keyboard.press('ControlOrMeta+End');await page.keyboard.insertText('0');
   await waitN(7);await fresh();
   assert.equal(requests[6].path,'main.c');
   // Turning auto-build off cancels the debounce and persists across reload.

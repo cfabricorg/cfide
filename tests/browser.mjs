@@ -17,20 +17,20 @@ try {
   await touchLayout(browser,page.url());
   const editor=page.locator('.cm-content');
   await editor.focus();
-  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('ControlOrMeta+Home');
   await page.keyboard.type('X');
   await page.locator('#tabs [aria-label="main.c"]').click();
   await editor.focus();
-  await page.keyboard.press('Control+z');
+  await page.keyboard.press('ControlOrMeta+z');
   assert.match(await editor.innerText(),/^#include/);
   // Switch files before the save timer fires, then build immediately after editing.
-  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('ControlOrMeta+Home');
   await page.keyboard.type('X');
   await page.evaluate(()=>document.querySelector('#tree [aria-label="examples/sum.py"]').click());
   await page.locator('#tabs [aria-label="main.c"]').click();
   assert.match(await editor.innerText(),/^X#include/);
   await editor.focus();
-  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('ControlOrMeta+Home');
   await page.keyboard.press('Delete');
   await page.locator('#terminal .xterm').click();
   await page.keyboard.press('ArrowUp');
@@ -77,6 +77,7 @@ try {
   assert.match(await page.locator('#invocation').innerText(),/--target=arm64-windows -c/);
   await page.locator('#build').click();
   await page.waitForFunction(()=>document.querySelector('#build-status').textContent==='Up to date');
+  await page.getByRole('button',{name:'Bytes',exact:true}).click();
   assert.match(await page.locator('#analysis').innerText(),/64 aa/);
   await page.locator('#target').selectOption('linux');
   await page.locator('#arch').selectOption('rv64');
@@ -185,7 +186,7 @@ try {
     buffer:Buffer.from('int triple(int count){return count*3;}\nint main(){return ;}')});
   await page.waitForFunction(()=>document.querySelector('#path').textContent==='tips.c');
   await editor.focus();
-  await page.keyboard.press('Control+End');
+  await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.type('tri');
@@ -204,7 +205,7 @@ try {
   await page.click('#panels [data-view=files]');
   await page.click('#tree [aria-label="xref.c"]');
   await page.waitForFunction(()=>document.querySelector('#lsp-status').textContent.includes('0 diagnostics'));
-  await editor.focus();await page.keyboard.press('Control+Home');await page.keyboard.press('ArrowDown');
+  await editor.focus();await page.keyboard.press('ControlOrMeta+Home');await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Home');for(let i=0;i<24;i++)await page.keyboard.press('ArrowRight');
   await page.keyboard.press('F12');
   await page.waitForFunction(()=>document.querySelector('#path').textContent==='defs.h');

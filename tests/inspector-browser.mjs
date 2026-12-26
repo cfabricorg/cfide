@@ -43,7 +43,7 @@ try{
       await page.mouse.move(a.x+a.width/2,a.y+a.height/2);await page.mouse.down();
       // The selected-byte status can reflow the toolbar after pointerdown.
       const b=await cell(26).boundingBox();
-      await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:5});await page.mouse.up();
+      await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.up();
     }
     assert.equal(await page.locator('.hex-selected').count(),6,`mobile=${mobile}: ${await page.locator('.hex-status').innerText()}`);
     assert.match(await page.locator('.hex-status').innerText(),/2 mapped instruction/);

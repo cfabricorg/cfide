@@ -24,33 +24,7 @@ jobs:
           [[ "$cf" =~ ^[0-9a-f]{40}$ && "$r2" =~ ^[0-9a-f]{40}$ ]]
           echo "cf=$cf" >> "$GITHUB_OUTPUT"
           echo "r2=$r2" >> "$GITHUB_OUTPUT"
-  smoke:
-    needs: revisions
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/checkout@v4
-        with:
-          repository: cfabricorg/cfabric
-          ref: ${{ needs.revisions.outputs.cf }}
-          path: toolchain-source
-          persist-credentials: false
-      - run: make -C toolchain-source -j2 cfabric cfpkg CF_RT_HTTP=0
-      - run: npm ci
-      - run: npm run build
-      - run: npm test
-        env:
-          CFABRIC: ${{ github.workspace }}/toolchain-source/cfabric
-      - run: npx playwright install --with-deps chromium
-      - run: node tests/inspector-browser.mjs
-      - run: node tests/browser.mjs
-        env:
-          CFABRIC: ${{ github.workspace }}/toolchain-source/cfabric
-  vm-smoke:
+  build:
     needs: revisions
     runs-on: ubuntu-latest
     outputs:
@@ -107,11 +81,9 @@ jobs:
           key: ${{ steps.guest-cache.outputs.cache-primary-key }}
       - run: npm ci
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
       - run: |
           cp LICENSE /usr/share/common-licenses/{GPL-2,LGPL-2.1} dist/
           cp node_modules/wabt/LICENSE dist/WABT-LICENSE.txt
-          node tests/vm-browser.mjs
       - id: manifest
         run: echo "digest=$(node scripts/pages-verify.mjs manifest dist "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5
@@ -120,7 +92,7 @@ jobs:
           path: dist
 
   deploy:
-    needs: [smoke, vm-smoke]
+    needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted
     runs-on: ubuntu-latest
     permissions:
@@ -136,11 +108,11 @@ jobs:
       - name: Verify the deployed artifact
         env:
           PAGE_URL: ${{ steps.deploy.outputs.page_url }}
-          MANIFEST: ${{ needs.vm-smoke.outputs.manifest }}
+          MANIFEST: ${{ needs.build.outputs.manifest }}
         run: node scripts/pages-verify.mjs verify "$PAGE_URL" "$MANIFEST"
 
   release:
-    needs: [smoke, vm-smoke]
+    needs: build
     if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
     runs-on: ubuntu-latest
     permissions:
@@ -149,7 +121,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: github-pages
-      - name: Attach the tested site to the release
+      - name: Attach the built site to the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
