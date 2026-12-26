@@ -19,6 +19,11 @@ Open the printed loopback URL. Use only trusted projects with the local
 compiler because it can access host files. Keep the server private.
 Native execution requires `npm start -- --allow-native-run`.
 
+On macOS, run `make mac` to build and open `build/cfide.app` with native
+execution enabled. It bundles `cfabric` and `cfpkg` from `toolchain-source/`
+by default. To use a different build, run `make mac CFABRIC=/absolute/path/to/cfabric`
+with `cfpkg` alongside the compiler.
+
 ## Build the browser compiler and Linux shell
 
 Run `npm ci` with Node.js 22+ first. On Linux, install GNU make, a RISC-V 64-bit Linux cross compiler

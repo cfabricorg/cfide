@@ -1,4 +1,4 @@
-.PHONY: all deps build dev start unit test check guest clean help
+.PHONY: all deps build dev start mac unit test check guest clean help
 
 all: build
 
@@ -15,6 +15,9 @@ dev: deps
 
 start: build
 	npm start
+
+mac: build
+	$(MAKE) -f apps/mac/Makefile run
 
 unit: deps
 	npm test
@@ -34,6 +37,7 @@ help:
 	@echo 'make [build]    Install dependencies as needed and build dist/'
 	@echo 'make dev        Start Vite'
 	@echo 'make start      Build and start the local compiler bridge'
+	@echo 'make mac        Build and launch the macOS app'
 	@echo 'make unit       Run Node tests (compiler integration with CFABRIC)'
 	@echo 'make test       Run all local checks (alias for make check)'
 	@echo 'make guest      Prepare the Linux guest (see doc/build.md)'
