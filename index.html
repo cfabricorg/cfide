@@ -26,7 +26,6 @@
     <a href="https://github.com/cfabricorg/cfabric" target="_blank" rel="noopener">CFabric compiler ↗</a>
     <a href="https://github.com/cfabricorg/cfide" target="_blank" rel="noopener">CF IDE source ↗</a>
   </div>
-  <button id="toggle-files" aria-controls="files" aria-expanded="true">Files</button>
   <span id="backend" role="status">Browser · local project</span>
   <button id="configure" popovertarget="settings" aria-label="Build target and options" title="Build target and options"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
   <div id="settings" popover>
@@ -52,7 +51,11 @@
   </aside>
   <div id="files-divider" class="desktop-divider" role="separator" aria-label="Resize file explorer" aria-controls="files" aria-orientation="vertical" tabindex="0"></div>
   <section id="work">
-    <div class="panel-nav"><nav id="tabs" aria-label="Open files"></nav><button class="maximize" data-maximize="work" aria-label="Maximize editor" aria-pressed="false">⛶</button></div>
+    <div class="panel-nav">
+      <nav id="tabs" aria-label="Open files"></nav>
+      <button id="toggle-files" aria-controls="files" aria-expanded="true">Files</button>
+      <button class="maximize" data-maximize="work" aria-label="Maximize editor" aria-pressed="false">⛶</button>
+    </div>
     <div id="editor" aria-label="Source editor"></div>
     <div id="find-actions" role="group" aria-label="Search and symbol actions" hidden>
       <button id="find-project">Find in project</button>

@@ -39,6 +39,7 @@ export async function desktopLayout(page){
   const saved=await sizes();
   await page.reload();await pane('editor').locator('.cm-content').waitFor();
   assert.deepEqual(await sizes(),saved);
+  assert.ok(await page.locator('#work .panel-nav #toggle-files + [data-maximize=work]').isVisible());
   await pane('toggle-files').click();
   assert.ok(await pane('files').isHidden()&&await pane('files-divider').isHidden());
   await pane('toggle-files').click();
@@ -52,6 +53,10 @@ export async function desktopLayout(page){
     await button.focus();await page.keyboard.press('Enter');
     assert.deepEqual(await sizes(),saved);
   }
+  await page.click('[data-maximize=work]');
+  assert.equal(await pane('toggle-files').getAttribute('aria-expanded'),'false');
+  await pane('toggle-files').click();
+  assert.deepEqual(await sizes(),saved);
   await page.click('.brand');await pane('reset-layout').click();
   assert.deepEqual(await sizes(),initial);
 

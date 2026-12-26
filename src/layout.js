@@ -38,7 +38,7 @@ function measure(){
 }
 function render(){
   main.classList.toggle('files-hidden',state.hidden);
-  $('toggle-files').setAttribute('aria-expanded',String(!state.hidden));
+  $('toggle-files').setAttribute('aria-expanded',String(!state.hidden&&main.dataset.maximized!=='work'));
   if(mobile.matches)return;
   const sizes=measure();
   for(const {id,name} of splitters){
@@ -87,6 +87,7 @@ const names={files:'files',work:'editor',inspect:'inspector',output:'bottom pane
 function maximize(panel){
   if(panel)main.dataset.maximized=panel;
   else delete main.dataset.maximized;
+  render();
   for(const button of buttons){
     const active=panel===button.dataset.maximize;
     button.setAttribute('aria-pressed',String(active));
@@ -106,14 +107,13 @@ export function revealPanel(panel){
   if(main.dataset.maximized&&main.dataset.maximized!==panel)maximize(null);
 }
 $('toggle-files').onclick=()=>{
+  state.hidden=$('toggle-files').ariaExpanded==='true';
   maximize(null);
-  state.hidden=!state.hidden;render();save();
+  save();
 };
 $('reset-layout').onclick=()=>{
-  maximize(null);
-  state={...defaults};render();save();$('menu').hidePopover();
+  state={...defaults};maximize(null);save();$('menu').hidePopover();
 };
-mobile.addEventListener('change',()=>{maximize(null);render();});
+mobile.addEventListener('change',()=>maximize(null));
 new ResizeObserver(render).observe(main);
 maximize(null);
-render();
