@@ -1,9 +1,11 @@
+import {imageView} from './image-view.js';
 import {revealPanel} from './layout.js';
 const $=id=>document.getElementById(id);
 const {body}=document, main=document.querySelector('main');
 const viewport=window.visualViewport;
 const panels=document.querySelectorAll('#panels [data-view]');
 const divider=$('divider');
+imageView($('image-view'),$('screen'));
 let companion='output';
 
 // Safari pans the visual viewport over the layout viewport when the keyboard opens.

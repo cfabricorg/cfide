@@ -102,5 +102,32 @@ export async function touchLayout(browser,url){
     await page.setViewportSize({width:1280,height:800});
     await page.waitForFunction(()=>document.querySelector('#files-divider').offsetWidth>0);
     assert.ok(await value()>before+50);
+
+    await page.selectOption('#examples','examples/mandelbrot.c');
+    await page.click('#run');
+    const screen=page.locator('#screen');
+    await screen.waitFor();
+    const frame=await screen.boundingBox(),cx=frame.x+frame.width/2,cy=frame.y+frame.height/2;
+    const pinch=(type,d)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:d?
+      [{x:cx-d,y:cy,id:1},{x:cx+d,y:cy,id:2}]:[]});
+    await pinch('touchStart',30);
+    await pinch('touchMove',60);
+    await pinch('touchEnd',0);
+    assert.ok((await screen.boundingBox()).width>frame.width*1.9);
+    assert.equal(await page.evaluate(()=>visualViewport.scale),1);
+    await page.mouse.dblclick(cx,cy);
+    assert.equal((await screen.boundingBox()).width,frame.width);
+    const wheel=(x,y)=>session.send('Input.dispatchMouseEvent',{type:'mouseWheel',x,y,deltaX:0,deltaY:-80,modifiers:2});
+    await wheel(cx,cy);
+    await page.waitForFunction(()=>document.querySelector('#image-view').classList.contains('zoomed'));
+    const zoomed=await screen.boundingBox();
+    await page.mouse.move(cx,cy);await page.mouse.down();
+    await page.mouse.move(cx,cy+25);await page.mouse.up();
+    assert.ok((await screen.boundingBox()).y>zoomed.y+20);
+    await wheel(20,20);
+    assert.equal((await screen.boundingBox()).width,zoomed.width);
+    await page.keyboard.press('ControlOrMeta+0');
+    assert.equal((await screen.boundingBox()).width,frame.width);
+    assert.deepEqual(await screen.evaluate(c=>[c.width,c.height]),[512,352]);
   }finally{await page.close();}
 }
