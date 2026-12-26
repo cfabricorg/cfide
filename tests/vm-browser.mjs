@@ -55,7 +55,9 @@ try {
   assert.equal(await page.locator('#compiler-guest a').getAttribute('href'),'https://github.com/cfabricorg/cfabric/commit/'+identity.commit);
   await page.keyboard.press('Escape');
   async function run(expected,target='wasm'){
-    await page.locator('#clear').click();await page.locator('#target').selectOption(target);await page.locator('#run').click();
+    await page.locator('#clear').click();
+    if(target)await page.locator('#target').selectOption(target);
+    await page.locator('#run').click();
     await page.waitForFunction(()=>document.querySelector('#run').disabled,{},{timeout:10000});
     await page.waitForFunction(()=>!document.querySelector('#run').disabled,{},{timeout:120000});
     await page.waitForFunction(pattern=>new RegExp(pattern).test(document.querySelector('#program-output').innerText),expected.source);
@@ -219,7 +221,15 @@ try {
   await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('1, 4, 9, 16'),{},{timeout:60000});
   await page.waitForFunction(()=>!document.querySelector('#run').disabled);
   assert.equal(await page.locator('#build-status').getAttribute('data-stale'),'true');
-  await page.selectOption('#examples','examples/scale.micro.py');
+  for(const [name,expected] of [['triangle.v',/78/],['shared.native.wren',/42/],
+      ['savings.dyn',/146\.410/],['scale.micro.py',/44/]]){
+    await page.selectOption('#examples','examples/'+name);
+    await page.waitForFunction(path=>document.querySelector('#path').textContent===path,'examples/'+name);
+    await run(expected,null);
+  }
+  await page.selectOption('#target','emit');
+  await page.selectOption('#arch','FPGA');
+  await page.selectOption('#format','MicroPython Verilog');
   assert.ok(await page.isDisabled('#run'));
   await page.click('#build');
   await page.waitForFunction(()=>document.querySelector('#build-status').textContent==='Up to date',null,{timeout:120000});

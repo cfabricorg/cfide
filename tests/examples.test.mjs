@@ -43,17 +43,17 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
     'pairs.jl':'28','powers.d':'243','product.cs':'120','sequence.bas':'15\n31\n63\n127\n255',
     'sum.pas':'325','volume.odin':'343','stdin.ts':'Enter a letter:\nCharacter code: 67',
     'stdin.py':'Name? Hello CF','fib.lisp':'55','cube.tforth':'125'};
-  const buildOnly={'triangle.v':'linux/x64/Object',
-    'multiply.s':'linux/arm64/Object','savings.dyn':'linux/rv64/Object',
-    'shared.native.wren':'native/Host/Native Wren object','scale.micro.py':'emit/FPGA/MicroPython Verilog'};
-  const direct={'table.hc':'native/Host/Direct run','list.vm.wren':'native/Host/Wren VM'};
-  const native={'line.c':'Name? Hello CF'};
+  Object.assign(printed,{'answer.rb':'42','digits.micro.lua':'15','scale.micro.py':'44','triangle.v':'78',
+    'line.c':'Name? Hello CF','multiply.s':''});
+  const presets={'table.hc':'native/Host/Direct run','list.vm.wren':'native/Host/Wren VM',
+    'savings.dyn':'native/Host/Executable','shared.native.wren':'native/Host/Native Wren executable',
+    'scale.micro.py':'wasm/wasm32/MicroPython','digits.micro.lua':'wasm/wasm32/MicroLua'};
   for(const [path,data] of files){
-    const {name,target,label}=example(path);
+    const {name,target,label,interactive,nativeFallback}=example(path);
     assert.ok(label&&target,path);
-    const expectedTarget=buildOnly[name]||direct[name]||(name in native?'native/Host/Executable':'wasm/wasm32/Module');
-    assert.equal(target.id,expectedTarget,path);
-    assert.equal(target.runnable,!(name in buildOnly),path+' run/build classification');
+    assert.equal(target.id,presets[name]||'wasm/wasm32/Module',path);
+    assert.ok(target.runnable,path+' must support Run');
+    assert.equal(nativeFallback,interactive,path+' input fallback');
     const request={path,files:[[path,Buffer.from(data).toString('base64')]],target:target.id,run:target.direct};
     if(name==='stdin.ts')request.files.push(['examples/stdio/Stdio.ts',(await readFile('examples/stdio/Stdio.ts')).toString('base64')]);
     const result=await buildProject(request,{cf,r2:'missing-cfide-r2',allowNativeRun:true});
@@ -63,29 +63,28 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
       continue;
     }
     const bytes=Buffer.from(result.binary,'base64');
-    if(target.text){assert.match(bytes.toString(),/module scale /);continue;}
     if(target.os==='native'){
-      assert.ok(bytes.length>64);
-      if(target.runnable){
-        const dir=await mkdtemp(join(tmpdir(),'cfide-examples-')),app=join(dir,'program');
-        try{
-          await writeFile(app,bytes);await chmod(app,0o700);
-          const execution=spawnSync('sh',['-c',"printf 'CF\\n' | \"$1\"",'sh',app],{encoding:'utf8',timeout:10000});
-          assert.equal(execution.status,0,name+': '+execution.stderr);
-          assert.equal(execution.stdout.trim(),native[name],name);
-          if(example(path).interactive&&process.platform==='linux'){
-            const terminal=spawnSync('python3',['tests/interactive-pty.py',app,name],{encoding:'utf8',timeout:15000});
-            assert.equal(terminal.status,0,name+': '+terminal.stderr);
-          }
-        }finally{await rm(dir,{recursive:true,force:true});}
-      }
+      const dir=await mkdtemp(join(tmpdir(),'cfide-examples-')),app=join(dir,'program');
+      try{
+        await writeFile(app,bytes);await chmod(app,0o700);
+        const execution=spawnSync(app,[],{encoding:'utf8',timeout:10000});
+        assert.equal(execution.status,0,name+': '+execution.stderr);
+        if(name==='savings.dyn')assert.match(execution.stdout,/4\.000\s+146\.410\s+14\.641\s*$/);
+        else assert.equal(execution.stdout.trim(),'42',name);
+      }finally{await rm(dir,{recursive:true,force:true});}
       continue;
     }
-    if(target.os==='linux'){assert.equal(bytes.readUInt16LE(18),{x64:62,arm64:183,rv64:243}[target.arch]);continue;}
     const input=[67n,70n,10n],env={getchar:()=>input.shift()??-1n,read:(_fd,ptr,len)=>{
       const data=Uint8Array.from(input.splice(0,Number(len)),Number);
       new Uint8Array(instance.exports.memory.buffer,Number(ptr),data.length).set(data);return BigInt(data.length);
     }};
+    if(name==='line.c')Object.assign(env,{
+      fflush:()=>0n,fgets:(ptr,count,stream)=>{
+        assert.equal(stream,1n);
+        const bytes=new Uint8Array(instance.exports.memory.buffer,Number(ptr),Number(count));
+        bytes.set([67,70,10,0]);return ptr;
+      }
+    });
     if(name==='stdin.py')Object.assign(env,{
       calloc:()=>{const ptr=instance.exports.memory.buffer.byteLength;instance.exports.memory.grow(1);return BigInt(ptr);},
       fflush:()=>0n,exit:code=>{throw Error('Unexpected exit '+code);}
@@ -105,6 +104,27 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
       assert.equal(text.match(/█/g).length,81);
     }else if(example(path).group==='Graphics')assert.ok(colors>100,name);
     else assert.equal(text.trim(),printed[name],name);
-    assert.equal(Number(rc),0,name+' exit status');
+    assert.equal(Number(rc),name==='multiply.s'?42:0,name+' exit status');
+  }
+});
+
+test('interactive examples also run without Wasm input suspension',{skip:!cf},async()=>{
+  for(const [path,data] of files){
+    const {name,nativeFallback}=example(path);
+    if(!nativeFallback)continue;
+    const source=[[path,Buffer.from(data).toString('base64')]];
+    if(name==='stdin.ts')source.push(['examples/stdio/Stdio.ts',(await readFile('examples/stdio/Stdio.ts')).toString('base64')]);
+    const result=await buildProject({path,files:source,target:'native'},{cf,r2:'missing-cfide-r2'});
+    const dir=await mkdtemp(join(tmpdir(),'cfide-input-')),app=join(dir,'program');
+    try{
+      await writeFile(app,Buffer.from(result.binary,'base64'),{mode:0o700});
+      const run=spawnSync(app,[],{input:'CF\n',encoding:'utf8',timeout:10000});
+      assert.equal(run.status,0,name+': '+run.stderr);
+      assert.match(run.stdout,name==='stdin.ts'?/Character code: 67/:name==='read.c'?/You typed: CF/:/Hello CF/,name);
+      if(name==='line.c'&&process.platform==='linux'){
+        const terminal=spawnSync('python3',['tests/interactive-pty.py',app,name],{encoding:'utf8',timeout:15000});
+        assert.equal(terminal.status,0,name+': '+terminal.stderr);
+      }
+    }finally{await rm(dir,{recursive:true,force:true});}
   }
 });

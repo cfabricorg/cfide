@@ -13,11 +13,14 @@ function add(os,arch,format,name,args,text=false) {
 }
 add('wasm','wasm32','Module','program.wasm',['--target=wasm']);
 add('wasm','wasm32','WASI','program.wasm',['--target=wasm32-wasi']);
+add('wasm','wasm32','MicroPython','program.wasm',['--target=wasm','--lang=micropython']);
+add('wasm','wasm32','MicroLua','program.wasm',['--target=wasm','--lang=microlua']);
 add('native','Host','Executable','program',['--exe']);
 
 // Direct modes execute inside CFabric and produce no file.
 add('native','Host','Direct run',null,[]);
 add('native','Host','Wren VM',null,['--lang=wrenvm']);
+add('native','Host','Native Wren executable','program',['--lang=wren-native','--exe']);
 add('native','Host','Native Wren object','program.o',['--lang=wren-native','-c']);
 
 const cpu64 = ['x64','arm64','rv64'];
@@ -70,7 +73,7 @@ for (const [gpu,ext] of [['cuda','ptx'],['hip','hip'],['metal','metal']])
 
 export const switches = ['--wasm-names','-g','--density','--zbb','--gc-functions','--overflow-checks','--stats','--size-report','-fPIC','--syscalls','--grow-buffers','--disasm'];
 export function allowed(t) {
-  if(t.direct||t.args.some(a=>a.startsWith('--lang=')))return [];
+  if(t.direct||t.os!=='wasm'&&t.args.some(a=>a.startsWith('--lang=')))return [];
   const flags = ['--stats','--grow-buffers'];
   if (t.os==='wasm'||cpu64.includes(t.arch)||t.os==='native') flags.push('--overflow-checks');
   if (t.os==='wasm') flags.push('--wasm-names');

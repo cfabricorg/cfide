@@ -1,4 +1,5 @@
 // AArch64: compute 6 * 7
+.arch armv8-a
 .text
 .global main
 main:

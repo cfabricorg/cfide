@@ -8,3 +8,5 @@ function main()
     print(sum)
     return 0
 end
+
+main()

@@ -36,7 +36,7 @@ const handle = async ({data:{action,bytes,preferred}}) => {
     const requested=WebAssembly.Module.imports(module);
     const interactive=requested.some(i=>i.module==='env'&&['read','getchar','fgets','fread'].includes(i.name));
     if(interactive){
-      if(!WebAssembly.Suspending||!WebAssembly.promising)throw Error('Interactive Wasm requires JavaScript Promise Integration (JSPI). C getchar/read can run in the RV64 guest; the TypeScript and Python Wasm input examples require JSPI.');
+      if(!WebAssembly.Suspending||!WebAssembly.promising)throw Error('Interactive Wasm requires JavaScript Promise Integration (JSPI). Select Native to run interactive examples in the RV64 guest.');
       let line=new Uint8Array(),eof=false;
       async function take(count){
         if(!count||eof)return new Uint8Array();
@@ -87,14 +87,14 @@ const handle = async ({data:{action,bytes,preferred}}) => {
         env.fopen=(path,mode)=>{
           if(open||!['/dev/stdin','/proc/self/fd/0'].includes(cstring(path))||!['r','rb'].includes(cstring(mode)))
             throw Error('Wasm fopen supports only one read-only stdin stream');
-          open=true;return 1n;
+          open=true;return 4n;
         };
         env.fclose=handle=>{
-          if(!open||handle!==1n)return -1n;
+          if(!open||handle!==4n)return -1n;
           open=false;return 0n;
         };
         env.fread=new WebAssembly.Suspending(async(ptr,size,count,handle)=>{
-          if(!open||handle!==1n||size<0n||count<0n||ptr<0n||size*count>BigInt(limit)||
+          if(!open||handle!==4n||size<0n||count<0n||ptr<0n||size*count>BigInt(limit)||
               ptr+size*count>BigInt(instance.exports.memory.buffer.byteLength))throw Error('Invalid Wasm stdin read');
           if(!size||!count)return 0n;
           const length=Number(size*count);let read=0;
