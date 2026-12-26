@@ -90,6 +90,20 @@ export async function touchLayout(browser,url){
     await page.setViewportSize({width:390,height:844});
     assert.ok(await separator.isHidden());
     assert.ok(await page.locator('[data-maximize=work]').isHidden());
+    await page.locator('.cm-content').focus();
+    assert.ok(await page.locator('#panels').isVisible());
+    // Safari shrinks the visual viewport while the editor keeps focus.
+    await page.evaluate(()=>{
+      Object.defineProperty(visualViewport,'height',{value:400,configurable:true});
+      visualViewport.dispatchEvent(new Event('resize'));
+    });
+    assert.ok(await page.locator('#panels').isHidden());
+    assert.equal(await page.locator('#editor').evaluate(el=>el.getBoundingClientRect().bottom),400);
+    await page.evaluate(()=>{
+      delete visualViewport.height;
+      visualViewport.dispatchEvent(new Event('resize'));
+    });
+    assert.ok(await page.locator('#panels').isVisible());
     await page.locator('#panels [data-view=files]').click();
     await page.locator('#files').waitFor({timeout:3000});
     await page.locator('#split').click();

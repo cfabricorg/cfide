@@ -97,8 +97,8 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
   #keys button[aria-label]{font:20px system-ui,sans-serif}
   #keys button:active,#ctrl[aria-pressed=true]{background:var(--accent);color:var(--bg)}
   body[data-view=output]:has(#keys:not([hidden])) header,
-  .typing:has(#terminal:focus-within):has(#keys:not([hidden])) :is(#panels,#output .panel-title){display:none}
-  .typing footer,.split footer{display:none}
+  .typing:has(#terminal:focus-within):has(#keys:not([hidden])) #output .panel-title{display:none}
+  .typing #panels,.typing footer,.split footer{display:none}
   @media (orientation:portrait){
     .typing.split:has(#terminal:focus-within) #work{max-height:calc(100% - 155px)}
   }
