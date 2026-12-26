@@ -10,6 +10,7 @@ export CFABRIC TMPDIR
 npm run build
 npm test
 node tests/inspector-browser.mjs
+node tests/editor-browser.mjs
 node tests/browser.mjs
 if [ -f dist/toolchain/root.img.gz ]; then
   node tests/vm-browser.mjs

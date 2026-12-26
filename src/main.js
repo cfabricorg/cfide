@@ -4,7 +4,10 @@ import {EditorState,Compartment,StateEffect,StateField} from '@codemirror/state'
 import {HighlightStyle, syntaxHighlighting} from '@codemirror/language';
 import {tags} from '@lezer/highlight';
 import {Decoration,keymap} from '@codemirror/view';
+import {invertedEffects,isolateHistory} from '@codemirror/commands';
 import {mode,assistance} from './symbols.js';
+import {localReferences,symbolAt} from './references.js';
+import {showReferences} from './symbol-dialog.js';
 import {lintGutter,setDiagnostics} from '@codemirror/lint';
 import {lspLanguage,lspRequest,parseLsp} from './lsp.js';
 import {Terminal} from '@xterm/xterm';
@@ -277,45 +280,63 @@ function scheduleLsp(){
   if(!lspLanguage(active||'')||!backend||job)return;
   lspTimer=setTimeout(()=>{lspTimer=null;analyzeLsp();},700);
 }
-async function analyzeLsp(method){
-  if(job||!lspLanguage(active||'')||(!backend&&!vmAvailable))return;
+// Keep edits to included files in the same undo event as the active document.
+const relatedFiles=StateEffect.define();
+const relatedHistory=invertedEffects.of(tr=>tr.effects.filter(e=>e.is(relatedFiles)).map(e=>
+  relatedFiles.of(e.value.map(({file,before,after})=>({file,before:after,after:before})))));
+async function analyzeLsp(method,offset=editor.state.selection.main.head){
+  const canAnalyze=lspLanguage(active||'')&&(backend||vmAvailable);
+  if(job||!active||(!method&&!canAnalyze))return;
   stopLsp();
   const task=lspTask=new AbortController(),{signal}=task,path=active,state=editor.state;
-  if(!backend){
+  if(canAnalyze&&!backend){
     if(live.running)live.request();
     stopLiveGuest();live.wake();
   }
-  const analyzedRevision=revision,text=state.doc.toString(),line=state.doc.lineAt(state.selection.main.head);
-  const position=method?{line:line.number-1,character:state.selection.main.head-line.from}:undefined;
+  const analyzedRevision=revision,symbol=method&&symbolAt(state,offset);
+  const at=symbol?.from??offset,line=state.doc.lineAt(at);
+  const position=method?{line:line.number-1,character:at-line.from}:undefined;
+  const current=()=>path===active&&revision===analyzedRevision&&editor.state.doc===state.doc;
   $('lsp-status').textContent='CFLSP…';$('lsp-results').hidden=true;$('lsp-check').disabled=true;
   try{
-    const project=snapshot();let info;
-    if(backend){
+    if(method==='rename'&&!symbol)throw Error('Place the cursor on an identifier');
+    const project=snapshot();let info,local;
+    if(canAnalyze&&backend){
       const response=await fetch('./api/lsp',{method:'POST',headers:{'Content-Type':'application/json','X-CF-Token':backend.token},
         body:JSON.stringify({path,position,files:[...project].map(([p,b])=>[p,toBase64(b)])}),signal});
       info=await response.json();if(!response.ok)throw Error(info.error||'CFLSP failed');
-    }else{
-      const root='file:///project',{uri,bytes}=lspRequest(root,path,text,position);
+    }else if(canAnalyze){
+      const root='file:///project',{uri,bytes}=lspRequest(root,path,state.doc.toString(),position);
       const result=await workerCall(vmWorker(),{action:'lsp',base:vmBase,files:project,rpc:bytes},signal,90000);
       info=parseLsp(result.bytes,uri,root);
     }
-    if(signal.aborted||path!==active||revision!==analyzedRevision||editor.state.doc!==state.doc)return;
+    if(signal.aborted||!current())return;
+    if(method&&symbol&&!(method==='definition'?info?.definitions:info?.references)?.length)
+      local=localReferences(state,path,symbol);
+    if(!info&&!local)throw Error('No resolved symbol here');
+    info={...info,...local};
     const diagnostics=(info.diagnostics||[]).flatMap(d=>{
       const from=lspOffset(state.doc,d.range?.start),to=lspOffset(state.doc,d.range?.end);
       return from===null||to===null||to<from?[]:[{from,to,severity:d.severity===1?'error':d.severity===2?'warning':'info',message:String(d.message),source:'CFLSP'}];
     });
     lspMarks=diagnostics;markEditor();
     $('lsp-status').textContent=info.diagnostics===null?'CFLSP: no diagnostics reported':`CFLSP: ${diagnostics.length} diagnostic${diagnostics.length===1?'':'s'}`;
-    const locations=(method==='references'?info.references:method==='definition'?info.definitions:info.symbols.map(s=>({path,range:s.selectionRange||s.range,name:s.name})))
+    const locations=(method==='references'||method==='rename'?info.references:method==='definition'?info.definitions:info.symbols.map(s=>({path,range:s.selectionRange||s.range,name:s.name})))
       .filter(x=>files.has(x.path)&&x.range);
     if(method==='definition'&&locations.length===1){navigateLsp(locations[0]);return;}
     if(method&&!locations.length){$('lsp-status').textContent='CFLSP: no resolved '+(method==='definition'?'definition':'references');return;}
+    if((method==='references'||method==='rename')&&symbol){
+      $('lsp-status').textContent=local?'Current file':'CFLSP';
+      showReferences({rename:method==='rename',files:project,path,doc:state.doc,symbol,info,local,current,navigate:navigateLsp,
+        apply:({changes,others})=>editor.dispatch({changes,effects:relatedFiles.of(others),annotations:isolateHistory.of('full')})});
+      return;
+    }
     const list=$('lsp-results');list.replaceChildren(new Option(method==='references'?'References…':method==='definition'?'Definitions…':'Outline…',''));
     locations.forEach((location,i)=>list.append(new Option(location.name||`${location.path}:${location.range.start.line+1}`,String(i))));
     list.hidden=!locations.length;
     list.onchange=()=>{if(list.value!=='')navigateLsp(locations[Number(list.value)]);list.value='';};
   }catch(error){if(!signal.aborted)$('lsp-status').textContent='CFLSP: '+error.message;}
-  finally{if(lspTask===task){lspTask=null;$('lsp-check').disabled=!!job||!lspLanguage(active||'');live.wake();}}
+  finally{if(lspTask===task){lspTask=null;$('lsp-check').disabled=!!job||!canAnalyze;live.wake();}}
 }
 $('lsp-check').onclick=()=>analyzeLsp();
 function selectFile(path){
@@ -340,10 +361,14 @@ function open(path,changed=false,keepEntry=false){
   if(text){
     editor.setState(EditorState.create({doc:decoder.decode(data),extensions:[
       keys.of(vi.checked?vim():[]),basicSetup,sourceHighlight,editorColors.of(editorStyle()),mode(path),assistance(),lintGutter(),
-      keymap.of([{key:'F12',run:()=>{analyzeLsp('definition');return true;}},{key:'Shift-F12',run:()=>{analyzeLsp('references');return true;}}]),
+      relatedHistory,keymap.of([{key:'F12',run:()=>{analyzeLsp('definition');return true;}},{key:'Shift-F12',run:()=>{analyzeLsp('references');return true;}},
+        {key:'F2',run:()=>{analyzeLsp('rename');return true;}}]),
       EditorView.contentAttributes.of({autocorrect:'off',autocapitalize:'off'}),
       EditorView.updateListener.of(u=>{
         if(!u.docChanged)return;
+        for(const tr of u.transactions)for(const e of tr.effects)if(e.is(relatedFiles)){
+          for(const {file,before,after} of e.value)if(files.get(file)===before)files.set(file,after);
+        }
         dirty=true;
         invalidate();
         scheduleSave();
