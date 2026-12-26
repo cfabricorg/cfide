@@ -130,3 +130,30 @@ test('interactive examples also run without Wasm input suspension',{skip:!cf},as
     }finally{await rm(dir,{recursive:true,force:true});}
   }
 });
+
+test('emit RISC-V Linux objects and executables for the compiled examples',{skip:!cf},async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'cfide-riscv-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const output=join(dir,'program');
+  for(const [path,data] of files){
+    const {name,target}=example(path);
+    if(target.direct)continue; // The Wren VM runs source in the guest.
+    const lang=target.args.filter(arg=>arg.startsWith('--lang='));
+    const source=join(dir,name);
+    await writeFile(source,data);
+    // Keep the relative module path for the TypeScript input example.
+    const input=name==='stdin.ts'?path:source;
+    for(const [arch,bits] of [['rv64',2],['rv32',1]]){
+      for(const [mode,kind] of [['-c',1],['--exe',2]]){
+        const args=['--target='+arch+'-linux',mode,...lang,'-o',output,input];
+        const run=spawnSync(cf,args,{encoding:'utf8',timeout:30000,env:{...process.env,PATH:''}});
+        assert.equal(run.status,0,args.join(' ')+'\n'+run.stderr);
+        const elf=await readFile(output);
+        assert.equal(elf.toString('ascii',1,4),'ELF',name);
+        assert.equal(elf[4],bits,name);
+        assert.equal(elf.readUInt16LE(16),kind,name);
+        assert.equal(elf.readUInt16LE(18),243,name);
+      }
+    }
+  }
+});
