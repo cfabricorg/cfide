@@ -32,4 +32,8 @@ export async function start({port=0,cf=process.env.CFABRIC||'cfabric',allowNativ
   await new Promise((ok,fail)=>{server.once('error',fail);server.listen(port,'127.0.0.1',ok);});
   return server;
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){const server=await start({port:Number(process.env.PORT||0),allowNativeRun:process.argv.includes('--allow-native-run')});console.log(`CF IDE: http://127.0.0.1:${server.address().port}\nTrusted local projects only. Native execution ${process.argv.includes('--allow-native-run')?'enabled':'disabled'}.`);}
+// When launched by the macOS app, exit if the parent goes away. Without this a
+// SIGKILLed app leaves node holding a loopback port forever.
+const parentPid=Number(process.env.CFIDE_PARENT_PID||0);
+if(parentPid>0){setInterval(()=>{try{process.kill(parentPid,0);}catch{process.exit(0);}},1000).unref();}
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){const server=await start({port:Number(process.env.PORT||0),cf:process.env.CFABRIC||'cfabric',allowNativeRun:process.argv.includes('--allow-native-run')});console.log(`CF IDE: http://127.0.0.1:${server.address().port}\nTrusted local projects only. Native execution ${process.argv.includes('--allow-native-run')?'enabled':'disabled'}.`);}

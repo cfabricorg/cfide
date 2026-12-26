@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b2429"/>
+      <stop offset="1" stop-color="#101619"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2c383e"/>
+      <stop offset="1" stop-color="#171e22"/>
+    </linearGradient>
+  </defs>
+
+  <!-- macOS icon grid: 824x824 rounded body centered in 1024 -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="none" stroke="url(#edge)" stroke-width="6"/>
+
+  <!-- terminal panel -->
+  <rect x="196" y="286" width="632" height="452" rx="36" fill="#171e22" stroke="#2c383e" stroke-width="6"/>
+  <!-- panel header dots -->
+  <circle cx="252" cy="342" r="13" fill="#8dbbff" opacity="0.85"/>
+  <circle cx="300" cy="342" r="13" fill="#2c383e"/>
+  <circle cx="348" cy="342" r="13" fill="#2c383e"/>
+  <line x1="196" y1="392" x2="828" y2="392" stroke="#2c383e" stroke-width="6"/>
+
+  <!-- "cf" mark -->
+  <text x="512" y="612" text-anchor="middle"
+        font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+        font-size="278" font-weight="700" letter-spacing="-14"
+        fill="#8dbbff">cf</text>
+
+  <!-- compile caret -->
+  <rect x="596" y="648" width="86" height="15" rx="7" fill="#8dbbff" opacity="0.55"/>
+</svg>

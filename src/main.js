@@ -1,9 +1,9 @@
 import {EditorView, basicSetup} from 'codemirror';
 import {vim,Vim} from '@replit/codemirror-vim';
-import {EditorState,Compartment} from '@codemirror/state';
+import {EditorState,Compartment,StateEffect,StateField} from '@codemirror/state';
 import {HighlightStyle, syntaxHighlighting} from '@codemirror/language';
 import {tags} from '@lezer/highlight';
-import {keymap} from '@codemirror/view';
+import {Decoration,keymap} from '@codemirror/view';
 import {mode,assistance} from './symbols.js';
 import {lintGutter,setDiagnostics} from '@codemirror/lint';
 import {lspLanguage,lspRequest,parseLsp} from './lsp.js';
@@ -14,6 +14,7 @@ import './style.css';
 import {showPanel,shellKeys,scrollback} from './mobile.js';
 import {MAX_BYTES, MAX_FILES, validPath, validate, unpack, pack, isText, isSource, defaultFiles, database, restore, save, encoder, decoder} from './project.js';
 import {inspector} from './inspector.js';
+import {dwarfLines} from './dwarf.js';
 import {hex,isWasm} from './binary.js';
 import {resolveBuild} from './targets.js';
 import {example} from './examples.js';
@@ -23,6 +24,20 @@ import {workerCall} from './worker-client.js';
 import {autoBuild} from './auto-build.js';
 import {compilerDiagnostics} from './diagnostics.js';
 const $=id=>document.getElementById(id);
+// Give AppKit the header and its exclusions before a click, even when the
+// pointer hasn't moved since activation. The header can wrap as presets change.
+const macHost=window.webkit?.messageHandlers?.cfideHost;
+if(macHost){
+  document.documentElement.dataset.host='mac';
+  const header=document.querySelector('header');
+  const elements=[header,...header.querySelectorAll(':scope > button,.actions button,.toolbar label,#settings')];
+  const layout=new ResizeObserver(()=>{
+    $('menu').style.setProperty('--menu-y',header.getBoundingClientRect().height+'px');
+    const boxes=elements.flatMap(el=>[...el.getClientRects()].map(r=>[r.x,r.y,r.width,r.height]));
+    macHost.postMessage(boxes);
+  });
+  for(const el of elements)layout.observe(el);
+}
 let files=defaultFiles(), tabs=['main.c'], active='main.c', db, result, pane='code', job, backend, vmAvailable=false, shellWorker, timer, command='';
 const selection=compilerControls(()=>isWasm(files.get(active))?controls():invalidate());
 let inspection,r2Result,dirty=false,lspTask,lspTimer,entry='main.c',revision=0,resultRevision=-1,ready=false,buildError='',manualRun=false;
@@ -167,6 +182,34 @@ window.addEventListener('pagehide',flushSave);
 const originalHighlight=syntaxHighlighting(HighlightStyle.define([{tag:[tags.keyword,tags.operatorKeyword],color:'#e4a6e9'},{tag:[tags.typeName,tags.standard(tags.name)],color:'#91d9d5'},{tag:[tags.number,tags.bool,tags.atom],color:'#f4c38d'},{tag:[tags.string,tags.regexp],color:'#b8e4a1'},{tag:[tags.function(tags.variableName),tags.definition(tags.variableName)],color:'#a9c8ff'},{tag:tags.comment,color:'#95a9a9',fontStyle:'italic'}]));
 const theme=EditorView.theme({'&':{backgroundColor:'#171e22',color:'#e4ecec'},'.cm-gutters':{backgroundColor:'#171e22',color:'#789095'},'.cm-activeLine':{backgroundColor:'#ffffff0a'},'.cm-activeLineGutter':{backgroundColor:'#ffffff0a'},'.cm-cursor':{borderLeftColor:'#9ee3a8'},'.cm-selectionBackground':{background:'#354c4a'}},{dark:true});
 const editor=new EditorView({parent:$('editor')});
+const sourceLine=StateEffect.define();
+const sourceHighlight=StateField.define({
+  create:()=>Decoration.none,
+  update(value,tr){
+    if(tr.docChanged||tr.selection)return Decoration.none;
+    for(const effect of tr.effects)if(effect.is(sourceLine)){
+      return effect.value==null?Decoration.none:Decoration.set([Decoration.line({class:'cm-source-line'}).range(effect.value)]);
+    }
+    return value;
+  },
+  provide:field=>EditorView.decorations.from(field)
+});
+function clearSource(){
+  if(editor.state.field(sourceHighlight,false)?.size)editor.dispatch({effects:sourceLine.of(null)});
+}
+function showSource(location){
+  if(!location||resultRevision!==revision)return clearSource();
+  const {path,line}=location;
+  if(path!==active){
+    const data=files.get(path);
+    if(!data||!isText(path,data))return clearSource();
+    open(path,false,true);
+  }
+  if(line<1||line>editor.state.doc.lines)return clearSource();
+  if(!$('work').getClientRects().length)showPanel('work');
+  const from=editor.state.doc.line(line).from;
+  editor.dispatch({effects:[sourceLine.of(from),EditorView.scrollIntoView(from,{y:'center'})]});
+}
 const editorColors=new Compartment();
 const editorTheme=setting('editor-theme','one',()=>editor.dispatch({effects:editorColors.reconfigure(editorStyle())}));
 function editorStyle(){
@@ -270,13 +313,13 @@ function selectFile(path){
 }
 function renderTree(){const root=$('tree');root.replaceChildren();let folders=[];for(const path of [...files.keys()].sort()){const parts=path.split('/'),dirs=parts.slice(0,-1);let i=0;while(i<dirs.length&&dirs[i]===folders[i])i++;for(;i<dirs.length;i++){const f=document.createElement('div');f.className='folder';f.style.paddingLeft=(i*12+6)+'px';f.textContent='▾ '+dirs[i];root.append(f);}folders=dirs;const row=document.createElement('div');row.className='file-row'+(path===active?' active':'');row.style.paddingLeft=dirs.length*12+'px';row.append(button(parts.at(-1),()=>selectFile(path),path),button('×',()=>{if(confirm('Delete '+path+'?')){files.delete(path);invalidate();close(path);}},'Delete '+path));root.append(row);}}
 function renderTabs(){const root=$('tabs');root.replaceChildren();for(const path of tabs){const item=document.createElement('div');item.className='tab'+(active===path?' selected':'');item.append(button(path.split('/').at(-1),()=>selectFile(path),path),button('×',()=>close(path),'Close '+path));root.append(item);}}
-function open(path,changed=false){
+function open(path,changed=false,keepEntry=false){
   const before=buildPath();
   const data=snapshot().get(path);
   if(!data)return;
   active=path;
   lspMarks=[];stopLsp();
-  if(isSource(path)&&!/\.(h|ads)$/i.test(path))entry=path;
+  if(!keepEntry&&isSource(path)&&!/\.(h|ads)$/i.test(path))entry=path;
   if(changed||before!==buildPath()||isWasm(data))invalidate();
   if(!tabs.includes(path))tabs.push(path);
   const text=isText(path,data);
@@ -285,7 +328,7 @@ function open(path,changed=false){
   $('binary-preview').hidden=text;
   if(text){
     editor.setState(EditorState.create({doc:decoder.decode(data),extensions:[
-      keys.of(vi.checked?vim():[]),basicSetup,editorColors.of(editorStyle()),mode(path),assistance(),lintGutter(),
+      keys.of(vi.checked?vim():[]),basicSetup,sourceHighlight,editorColors.of(editorStyle()),mode(path),assistance(),lintGutter(),
       keymap.of([{key:'F12',run:()=>{analyzeLsp('definition');return true;}},{key:'Shift-F12',run:()=>{analyzeLsp('references');return true;}}]),
       EditorView.contentAttributes.of({autocorrect:'off',autocapitalize:'off'}),
       EditorView.updateListener.of(u=>{
@@ -452,6 +495,7 @@ async function analyzeWasm(r){
   return task.done;
 }
 function setResult(value){
+  clearSource();
   if(analyzing&&analyzing.bytes!==value?.bytes){
     analyzing.controller.abort();analyzing=null;
   }
@@ -497,7 +541,7 @@ function applyTheme(){
   term.options.theme=programTerm.options.theme=colors;
 }
 applyTheme();
-const listing=inspector(setting,showAnalysis);
+const listing=inspector(setting,showAnalysis,showSource);
 const panes=[...document.querySelectorAll('[data-pane]')];
 function renderAnalysis(){
   const r=result;
@@ -755,7 +799,7 @@ function publishDiagnostics(context,error){
 }
 function invalidate() {
   revision++;
-  buildMarks=[];lspMarks=[];const version=revision;queueMicrotask(()=>{if(revision===version)markEditor();});
+  buildMarks=[];lspMarks=[];const version=revision;queueMicrotask(()=>{if(revision===version){clearSource();markEditor();}});
   job?.abort();
   inspection?.abort();
   buildError='';diagnostics('');showBuildDiagnostics([],files);
@@ -843,6 +887,7 @@ async function compile(context) {
     }
     if(preset.direct)return;
     if(preset.text)r.text=r.disassembly=decoder.decode(r.bytes);
+    if(flags.includes('-g'))r.sources=dwarfLines(r.bytes,path,r.metadata);
   }
   if(isWasm(r.bytes)){
     if(!cached)try{

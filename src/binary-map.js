@@ -61,16 +61,22 @@ function nativeHeaders(bytes,add){
     if(bytes.length>=header)add(0,header+v.getUint32(20,le),'header','Mach-O header and load commands');
   }
 }
-function elfRegions(bytes,add){
-  if(bytes.length<16||bytes[0]!==0x7f||bytes[1]!==69||bytes[2]!==76||bytes[3]!==70)return false;
+export function elfLayout(bytes){
+  if(bytes.length<16||bytes[0]!==0x7f||bytes[1]!==69||bytes[2]!==76||bytes[3]!==70)return;
   const wide=bytes[4]===2,le=bytes[5]===1;
-  if(![1,2].includes(bytes[4])||![1,2].includes(bytes[5])||bytes.length<(wide?64:52))return true;
+  if(![1,2].includes(bytes[4])||![1,2].includes(bytes[5])||bytes.length<(wide?64:52))return;
   const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   const u16=p=>v.getUint16(p,le),u32=p=>v.getUint32(p,le),word=p=>wide?Number(v.getBigUint64(p,le)):u32(p);
-  add(0,u16(wide?52:40),'header','ELF header');
-  const ph=word(wide?32:28),sh=word(wide?40:32);
-  const pe=u16(wide?54:42),pn=u16(wide?56:44),se=u16(wide?58:46),sn=u16(wide?60:48);
+  const sh=word(wide?40:32),se=u16(wide?58:46),sn=u16(wide?60:48);
   const sections=se>=(wide?64:40)&&inside(sh,se*sn,bytes.length);
+  return {wide,le,u16,u32,word,sh,se,sn,sections};
+}
+function elfRegions(bytes,add){
+  const elf=elfLayout(bytes);
+  if(!elf)return false;
+  const {wide,u16,u32,word,sh,se,sn,sections}=elf;
+  add(0,u16(wide?52:40),'header','ELF header');
+  const ph=word(wide?32:28),pe=u16(wide?54:42),pn=u16(wide?56:44);
   if(sections){
     add(sh,se*sn,'header','ELF section headers');
     for(let i=0;i<sn;i++){

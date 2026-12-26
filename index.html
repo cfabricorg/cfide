@@ -16,6 +16,7 @@
     <label>Auto-build <input id="auto-build" type="checkbox" checked></label>
     <label>Build delay <select id="build-delay"><option value="300">0.3 s</option><option value="1000">1 s</option><option value="2000">2 s</option><option value="5000">5 s</option></select></label>
     <label>Auto-run (Wasm) <input id="auto-run" type="checkbox"></label>
+    <details id="options"><summary>Flags</summary><div id="flags"></div></details>
     <label>VM RAM (MiB) <select id="vm-ram"><option>128</option><option>256</option><option>384</option><option>512</option><option>1024</option></select></label>
     <label>Accent <select id="accent"><option value="blue">Blue</option><option value="green">Green</option><option value="red">Red</option><option value="purple">Purple</option></select></label>
     <label>Editor theme <select id="editor-theme"><option value="one">One Dark</option><option value="editor">Original</option><option value="gb">Game Boy</option></select></label>
@@ -34,7 +35,6 @@
       <label>Platform<select id="target"></select></label>
       <label>Architecture<select id="arch"></select></label>
       <label>Output<select id="format"></select></label>
-      <details id="options"><summary>Flags</summary><div id="flags"></div></details>
     </div>
   </div>
   <div class="actions">

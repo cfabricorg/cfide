@@ -27,8 +27,7 @@ export function compilerControls(changed) {
   }
   for(const [id,title] of Object.entries(platforms)) os.add(new Option(title,id));
   for(const select of [os,arch,format]) select.onchange=()=>{update();changed();};
-  document.addEventListener('pointerdown',e=>{if(!get('options').contains(e.target))get('options').open=false;});
-  document.addEventListener('keydown',e=>{if(e.key==='Escape')get('options').open=false;});
+  get('menu').addEventListener('toggle',e=>{if(e.newState==='closed')get('options').open=false;});
   update();
   return ()=>resolveBuild({target:preset.id,flags:allowed(preset).filter(f=>enabled.has(f))});
 }

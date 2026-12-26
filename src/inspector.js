@@ -5,7 +5,7 @@ import {hexView} from './hex-view.js';
 const row=/^([\s│┌└┐┘├┤┬┴┼─╎╭╰<>┊┆┈]*)(0x[\da-f]+)\s+(?:(\|)\s?|([\da-f]+(?:\.\.)?)\s+)?/i;
 const tokens=/0x[\da-f]+|[\w.$@]+|"(?:[^"\\]|\\.)*"|\/\/|;/gi;
 
-export function inspector(setting,showPane){
+export function inspector(setting,showPane,showSource){
   const $=id=>document.getElementById(id);
   const output=$('analysis'),selector=$('function'),bar=$('view-options');
   const wide=!matchMedia('(max-width:760px)').matches;
@@ -23,7 +23,7 @@ export function inspector(setting,showPane){
     selected=chosen.view;focus=chosen.addr;
     showPane(current.wat?'asm':'code');
   }
-  const hex=hexView(output,r=>{
+  const hex=hexView(output,(r,cursor)=>{
     hits=instructionsAt(ranges,r.start,r.end);
     // Keep the current function for shared instructions and ranges crossing functions.
     chosen=hits.find(hit=>hit.view===selected)||hits[0];
@@ -35,8 +35,9 @@ export function inspector(setting,showPane){
     const unmapped=r.end-r.start-count;
     const label=chosen?unique.size+' mapped instruction(s) · '+chosen.view.name+(unmapped?' · '+unmapped+' B without instruction':'')+(hits.some(r=>r.relocated)?' · relocated bytes differ':''):
       regionAt(map,r.start)?.kind==='code'?'No mapped instruction':'No mapped code';
-    return {mapped:!!chosen,label};
-  },goASM);
+    const source=current.sources?.offset(cursor);
+    return {mapped:!!chosen,label:label+(source?' · '+source.path+':'+source.line:'')};
+  },goASM,n=>showSource(current.sources?.offset(n)));
   action.onclick=()=>{
     if(!chosen)return;
     showPane('bytes');
@@ -46,6 +47,7 @@ export function inspector(setting,showPane){
     chosen=ranges.find(r=>r.view===selected&&r.addr===addr);
     hits=chosen?[chosen]:[];hex.selectRange(chosen);
     updateAction();
+    showSource(current.sources?.address(addr));
     for(const el of output.querySelectorAll('.instruction[data-addr]'))el.classList.toggle('current',el.dataset.addr===addr);
   }
   function updateAction(){
@@ -83,9 +85,11 @@ export function inspector(setting,showPane){
     });
     if(!hasLine){chosen=ranges.find(r=>r.view===selected&&r.addr===addr);hex.selectRange(chosen);}
     showPane(hasLine?'pseudo':current.wat?'asm':'code');
+    showSource(current.sources?.address(addr));
   }
   selector.onchange=()=>{
     selected=functions.get(selector.value);
+    showSource(null);
     focus=chosen=null;hits=[];hex.selectRange(null);
     draw();
   };
@@ -98,6 +102,27 @@ export function inspector(setting,showPane){
       el.onclick=()=>navigate(addr,other);
     }
     parent.append(el);
+    return el;
+  }
+  // The local compiler can fall back to objdump without an r2 instruction index.
+  function drawObjdump(){
+    const fragment=document.createDocumentFragment();
+    let section;
+    for(const line of current.disassembly.split('\n')){
+      const heading=line.match(/^Disassembly of section (?:__TEXT,)?(.+):$/);
+      if(heading)section=heading[1];
+      const match=line.match(/^(\s*)([\da-f]+):\s+/i);
+      const source=match&&current.sources.address('0x'+match[2],section);
+      if(source){
+        fragment.append(match[1]);
+        const button=span(fragment,'offset',match[2],match[2]);
+        button.title=source.path+':'+source.line;
+        button.onclick=()=>showSource(source);
+        fragment.append(line.slice(match[1].length+match[2].length));
+      }else fragment.append(line);
+      fragment.append('\n');
+    }
+    output.replaceChildren(fragment);
   }
   function body(parent,text,asm){
     let pos=0,comment=false;
@@ -137,14 +162,19 @@ export function inspector(setting,showPane){
         const [,prefix,offset,,raw]=match,addr=address(offset);
         el.dataset.addr=addr;
         if(!pseudo&&lines.checked)span(el,'flow',prefix);
-        span(el,'offset',offset,locations.has(addr)?addr:null,true);
+        const source=current.sources?.address(addr);
+        const offsetButton=span(el,'offset',offset,locations.has(addr)||source?addr:null,true);
         if(!pseudo){
-          const offsetButton=el.querySelector('button.offset');
-          if(offsetButton){offsetButton.title='Select instruction '+addr;offsetButton.onclick=()=>chooseInstruction(addr);}
+          offsetButton.title='Select instruction '+addr;
+          offsetButton.onclick=()=>chooseInstruction(addr);
           el.onclick=e=>{
             if(!e.target.closest('button')&&getSelection()?.isCollapsed)chooseInstruction(addr);
           };
+        }else if(source&&!locations.has(addr)){
+          offsetButton.title='Show source';
+          offsetButton.onclick=()=>showSource(source);
         }
+        if(source)offsetButton.title+=' · '+source.path+':'+source.line;
         el.append('  ');
         if(!pseudo&&bytes.checked&&raw)span(el,'raw',raw.padEnd(14)+' ');
         body(el,line.slice(match[0].length),!pseudo);
@@ -165,8 +195,10 @@ export function inspector(setting,showPane){
     const bytesVisible=pane==='bytes'&&!!result?.bytes;
     hex.show(bytesVisible);
     const visible=!!selected&&(pseudo||pane==='asm'||(pane==='code'&&!result.wat));
+    const objdump=pane==='code'&&result?.tool==='objdump'&&!!result.sources;
     bar.hidden=!visible;
-    output.classList.toggle('listing',visible);
+    output.classList.toggle('listing',visible||objdump);
+    if(objdump){drawObjdump();return true;}
     if(!visible)return bytesVisible;
     $('columns').hidden=pseudo;
     draw();

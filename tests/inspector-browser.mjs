@@ -9,7 +9,7 @@ const bytes=Buffer.from([0,97,115,109,1,0,0,0,1,5,1,0x60,0,1,0x7f,3,2,1,0,10,6,1
 const transcript=['','0x18\n0x18 1 3 main','[]','[]','0x18\n 0x18 412a i32.const 42\n 0x1a 0b end','0x18 | return 42;',
   '__CFIDE_OPS__',JSON.stringify({addr:24,ops:[{offset:24,size:2,bytes:'412a'},{offset:26,size:1,bytes:'0b'}]})].join('\n__CFIDE_SECTION__\n').replace('\n__CFIDE_SECTION__\n__CFIDE_OPS__','\n__CFIDE_OPS__');
 const response={...parseR2(transcript),binary:bytes.toString('base64'),name:'module.wasm',mode:'Test fixture'};
-const server=await start({cf:process.execPath});
+const server=await start({cf:process.env.CFABRIC||process.execPath});
 const url='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
 try{
@@ -21,6 +21,7 @@ try{
     await page.goto(url);
     await page.waitForFunction(()=>document.querySelector('#backend').textContent.includes('Local compiler'));
     assert.ok(await page.locator('#build').isHidden());
+    assert.ok(await page.getByRole('button',{name:'Run',exact:true}).locator('svg').isVisible());
     await page.waitForFunction(()=>document.querySelector('#metrics').textContent.includes('Test fixture'));
     if(mobile)await page.click('#panels [data-view=inspect]');
     await page.locator('[data-pane=asm]').click();
@@ -64,7 +65,78 @@ try{
     await page.getByRole('button',{name:'Go',exact:true}).click();
     assert.equal(await page.locator('.hex-selected').count(),2);
     assert.match(await page.locator('.hex-status').innerText(),/0x1a/);
+    await page.click('.brand');
+    await page.click('#menu #options summary');
+    assert.ok(await page.getByLabel('--wasm-names',{exact:true}).isChecked());
+    assert.equal(await page.locator('#menu').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+    await page.keyboard.press('Escape');
+    assert.ok(await page.locator('#menu').isHidden());
     assert.deepEqual(errors,[]);
     await context.close();
+  }
+  if(process.env.CFABRIC){
+    const page=await browser.newPage({viewport:{width:1180,height:780}});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.addInitScript(()=>{
+      localStorage.setItem('cfide.auto-build','false');
+      window.webkit={messageHandlers:{cfideHost:{postMessage:boxes=>window.rects=boxes}}};
+    });
+    await page.goto(url);
+    await page.waitForFunction(()=>document.querySelector('#backend').textContent.includes('Local compiler')&&window.rects);
+    // The host needs exclusions even if the pointer has never moved.
+    for(const width of [1180,800,1280]){
+      await page.setViewportSize({width,height:780});
+      await page.waitForFunction(()=>window.rects[0][2]===innerWidth);
+      assert.equal(await page.evaluate(()=>{
+        const [header,...controls]=window.rects;
+        const excluded=(x,y)=>controls.some(([l,t,w,h])=>x>=l&&x<l+w&&y>=t&&y<t+h);
+        const rect=id=>document.querySelector(id).getBoundingClientRect();
+        return header[3]===rect('header').height&&!excluded(400,15)&&
+          ['.brand','#run','#target','#format'].every(id=>{
+            const r=rect(id);return excluded(r.x+r.width/2,r.y+r.height/2);
+          });
+      }),true);
+    }
+    await page.selectOption('#target','linux');
+    await page.selectOption('#arch','x64');
+    await page.selectOption('#format','Object');
+    await page.click('.brand');await page.click('#menu #options summary');
+    assert.ok(await page.evaluate(()=>document.querySelector('#menu').getBoundingClientRect().top>=
+      document.querySelector('header').getBoundingClientRect().bottom));
+    await page.getByLabel('-g',{exact:true}).check();
+    await page.keyboard.press('Escape');
+    await page.click('#build');
+    await page.waitForFunction(()=>document.querySelector('#build-status').textContent==='Up to date');
+    const highlight=page.locator('.cm-source-line');
+    const cell=n=>page.locator('.hex-cell[data-offset="'+n+'"]').first();
+    const offsets=page.locator('#analysis button.offset');
+    const tool=await page.locator('#metrics').textContent();
+    if(/Tool · (r2|objdump)/.test(tool)){
+      await offsets.first().click();
+      assert.match(await highlight.innerText(),/int sum = 0/);
+    }
+    if(tool.includes('Tool · r2')){
+      await page.click('[data-pane=pseudo]');
+      await offsets.last().click();
+      assert.match(await highlight.innerText(),/return 0/);
+      assert.equal(await page.locator('[data-pane=code]').getAttribute('class'),'selected');
+    }
+    await page.click('[data-pane=bytes]');
+    await cell(0).click();
+    assert.equal(await highlight.count(),0);
+    const start=Number(await page.locator('.hex-code[data-offset]').first().getAttribute('data-offset'));
+    await cell(start+1).click();
+    assert.match(await highlight.innerText(),/int sum = 0/);
+    await page.locator('.hex-offset').first().click();
+    assert.equal(await highlight.count(),0);
+    await page.locator('.hex-offset').filter({hasText:'0x'+start.toString(16).padStart(8,'0')}).click();
+    assert.match(await highlight.innerText(),/int sum = 0/);
+    await page.locator('.cm-content').focus();
+    await page.keyboard.insertText(' ');
+    await cell(start).click();
+    assert.equal(await highlight.count(),0);
+    assert.deepEqual(errors,[]);
+    await page.close();
   }
 }finally{await browser.close();await new Promise(ok=>server.close(ok));}

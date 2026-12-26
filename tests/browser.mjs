@@ -81,7 +81,7 @@ try {
   assert.match(await page.locator('#analysis').innerText(),/64 aa/);
   await page.locator('#target').selectOption('linux');
   await page.locator('#arch').selectOption('rv64');
-  await page.locator('#options summary').click();
+  await page.click('.brand');await page.click('#menu #options summary');
   await page.getByLabel('--zbb',{exact:true}).check();
   await page.keyboard.press('Escape');
   assert.match(await page.locator('#invocation').innerText(),/--zbb/);

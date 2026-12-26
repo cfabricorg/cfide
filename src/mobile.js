@@ -24,7 +24,6 @@ fitScreen();
 
 function settings(open){
   $('configure').setAttribute('aria-expanded',String(open));
-  if(!open)$('options').open=false;
 }
 $('configure').onclick=()=>settings($('configure').ariaExpanded!=='true');
 document.addEventListener('pointerdown',e=>{

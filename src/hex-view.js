@@ -4,7 +4,7 @@ const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 
 // A bounded DOM window lets the user navigate the full artifact, not just
 // the first 64 KiB. Selection is independent of page, column count and pane.
-export function hexView(output,onSelection,onASM){
+export function hexView(output,onSelection,onASM,onCursor){
   const toolbar=document.createElement('div');
   toolbar.id='byte-options';toolbar.hidden=true;
   const controls=document.createElement('div'),legend=document.createElement('div'),status=document.createElement('div');
@@ -55,7 +55,7 @@ export function hexView(output,onSelection,onASM){
     if(selected){
       const region=regionAt(map,cursor);
       if(document.activeElement!==go)go.value=offsetText(cursor);
-      const info=onSelection(r);
+      const info=onSelection(r,cursor);
       feedback=offsetText(r.start)+(r.end-r.start>1?'–'+offsetText(r.end-1):'')+' · '+(r.end-r.start)+' B · At '+offsetText(cursor)+': '+(region?.name||'Unknown region')+' · '+info.label;
       asm.disabled=!info.mapped;
       if(scroll)reveal(cursor);
@@ -81,6 +81,7 @@ export function hexView(output,onSelection,onASM){
     const targetPage=Math.floor(n/PAGE)*PAGE;
     if(targetPage!==page){page=targetPage;draw();}
     paintSelection(scroll);
+    onCursor(n);
   }
   function draw(){
     if(!active||!output.clientWidth)return;
@@ -93,7 +94,10 @@ export function hexView(output,onSelection,onASM){
     const regions=regionWindow(map,page,Math.min(page+PAGE,bytes.length));
     for(let i=page;i<Math.min(page+PAGE,bytes.length);i+=columns){
       const row=document.createElement('span');row.className='hex-row';
-      const offset=document.createElement('span');offset.className='hex-offset';offset.textContent='0x'+i.toString(16).padStart(8,'0')+'  ';row.append(offset);
+      const offset=document.createElement('button');offset.className='hex-offset';offset.textContent='0x'+i.toString(16).padStart(8,'0');
+      offset.tabIndex=-1; // The dump itself handles keyboard navigation.
+      offset.onclick=e=>{select(i,e.shiftKey||extend.ariaPressed==='true',false);extend.ariaPressed='false';};
+      row.append(offset,'  ');
       const ascii=document.createElement('span');
       for(let j=0;j<columns;j++){
         const at=i+j;
