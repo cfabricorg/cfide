@@ -1070,6 +1070,13 @@ async function build(run=false,automatic=false) {
   }
 }
 $('build').onclick=()=>build();
+$('editor').addEventListener('keydown',e=>{
+  if(e.key.toLowerCase()!=='s'||e.altKey||e.shiftKey||!(e.metaKey||e.ctrlKey&&!/Mac/.test(navigator.platform)))return;
+  e.preventDefault();e.stopPropagation();
+  if(e.repeat)return;
+  flushSave();
+  $('build').click();
+},true);
 $('run').onclick=()=>build(true);
 $('stop').onclick=()=>job?.abort();
 $('clear').onclick=()=>clearConsole(consoleView);

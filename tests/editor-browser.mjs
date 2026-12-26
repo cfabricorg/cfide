@@ -29,6 +29,16 @@ try{
   }
   const menu=page.getByRole('menu'),item=name=>menu.getByRole('menuitem',{name,exact:true});
   const right=selector=>page.locator(selector).click({button:'right'});
+  await editor.focus();
+  await page.keyboard.insertText('/* saved */');
+  const request=page.waitForRequest('**/api/build');
+  await press('ControlOrMeta+s');
+  const build=(await request).postDataJSON();
+  assert.equal(build.run,false);
+  assert.ok(Buffer.from(new Map(build.files).get('main.c'),'base64').toString().includes('/* saved */'));
+  await page.waitForFunction(()=>document.querySelector('#saved').textContent==='Saved locally');
+  await page.reload();
+  await page.waitForFunction(()=>document.querySelector('.cm-content').textContent.includes('/* saved */'));
   await clickWord('main');
   await clickWord('sum','right');
   await item('Find references').click();
