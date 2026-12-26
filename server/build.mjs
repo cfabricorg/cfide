@@ -1,7 +1,7 @@
 import {spawn} from 'node:child_process';
 import {mkdtemp, mkdir, writeFile, readFile, rm, stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join, dirname} from 'node:path';
+import {join, dirname, resolve} from 'node:path';
 import {performance} from 'node:perf_hooks';
 import {validate,isSource} from '../src/project.js';
 import {compilerDiagnostics} from '../src/diagnostics.js';
@@ -39,6 +39,19 @@ export function decodeProject(entries){
 }
 export async function buildProject(request,{cf='cfabric',r2='r2',allowNativeRun=false,signal}={}) {
   const {path,run}=request;
+  if(request.package===true){
+    if(!allowNativeRun)throw Error('Package execution requires --allow-native-run for trusted code');
+    const files=decodeProject(request.files);
+    if(!files.has('cfabric.toml'))throw Error('Missing cfabric.toml');
+    const workspace=await mkdtemp(join(tmpdir(),'cfide-pkg-'));
+    try{
+      for(const [name,data] of files){const dest=join(workspace,name);await mkdir(dirname(dest),{recursive:true});await writeFile(dest,data);}
+      const pkg=process.env.CFPKG||(cf.includes('/')?join(dirname(resolve(cf)),'cfpkg'):'cfpkg');
+      const r=await processRun(pkg,[run?'run':'build','--cfabric',cf],{cwd:workspace,signal,timeout:120000});
+      if(r.code!==0)throw Object.assign(Error('CF Package failed'),{output:r.output});
+      return run?{programOutput:r.output,exit:r.code}:{output:r.output};
+    }finally{await rm(workspace,{recursive:true,force:true});}
+  }
   const {os,arch,format,name:filename,args,text,direct}=resolveBuild(request);
   const files=decodeProject(request.files);
   if(!files.has(path)||!isSource(path))throw Error('Select a supported source file');

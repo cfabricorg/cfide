@@ -135,6 +135,16 @@ int main(int argc,char **argv){
     }
     if(pread(disk,header,HDR,0)!=HDR)return 1;
     if(!memcmp(header,"CFL1",4))return lsp();
+    if(!memcmp(header,"CFP1",4)){
+        unsigned execute=get32(8),count=get32(12);
+        char dir[]="/tmp/cfide-XXXXXX";
+        if(!mkdtemp(dir)||chdir(dir)||read_project(count)){finish(1,0,0,0,1);return 1;}
+        printf("CFIDE workspace: %s\n",dir);fflush(stdout);
+        if(execute)program_start();
+        char *args[]={"/usr/bin/cfpkg",execute?"run":"build",NULL};
+        int rc=run(args);
+        finish(rc?2:0,0,0,0,rc);return rc;
+    }
     if(!memcmp(header,"CFS1",4)){
         uint32_t size=get32(4);
         if(size>LIMIT||mkdir("/project",0700)||chdir("/project")||read_project(get32(12))||

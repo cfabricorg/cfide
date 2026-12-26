@@ -39,7 +39,7 @@ try {
   await page.keyboard.insertText('invalid!\n');
   assert.equal(await page.locator('#build-status').getAttribute('data-stale'),'true');
   await page.waitForFunction(()=>document.querySelector('#build-status').textContent.includes('Build failed'),null,{timeout:120000});
-  assert.ok(await page.isVisible('#download'));
+  await page.click('[data-pane=details]');assert.ok(await page.isVisible('#download'));await page.click('[data-pane=code]');await editor.focus();
   assert.doesNotMatch(await page.locator('#build-output').textContent(),/Booting reusable RISC-V Linux/);
   await page.keyboard.press('Control+z');
   await page.waitForFunction(()=>document.querySelector('#build-status').textContent==='Up to date',null,{timeout:120000});
@@ -231,8 +231,8 @@ try {
       ctx.getImageData(256,176,1,1).data[2]<40;
   }),true);
   assert.match(await pane('asm'),/0x/);
-  assert.ok(await page.isHidden('#screen'));
-  await pane('image');
+  await page.click('[data-console=build]');assert.ok(await page.isHidden('#screen'));
+  await page.click('[data-console=image]');
   const png=page.waitForEvent('download');
   await page.click('#png');
   assert.equal((await png).suggestedFilename(),'frame.png');
@@ -297,7 +297,7 @@ try {
   await output(/99\s+100\s+\/project #/);
   const bar=phone.locator('#terminal .scrollbar.vertical');
   await bar.waitFor();
-  assert.equal(await bar.evaluate(el=>getComputedStyle(el).opacity),'1');
+  assert.ok(await bar.evaluate(el=>el.closest('.xterm').classList.contains('has-history')));
   await phone.keyboard.type('vi');
   await phone.keyboard.press('Enter');
   await output(/No file/);

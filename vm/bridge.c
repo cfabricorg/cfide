@@ -38,9 +38,9 @@ static int disk_write(BlockDevice *d,uint64_t sector,const uint8_t *buf,int n,Bl
 static void init_disk(Disk *d,uint8_t *data,uint32_t size) {
     d->data=data;d->size=size;d->dev=(BlockDevice){sectors,disk_read,disk_write,d};
 }
-EMSCRIPTEN_KEEPALIVE int cfvm_start(uint8_t *bios,int bios_len,uint8_t *kernel,int kernel_len,uint8_t *root,int root_len,uint8_t *exchange,int exchange_len) {
+EMSCRIPTEN_KEEPALIVE int cfvm_start(uint8_t *bios,int bios_len,uint8_t *kernel,int kernel_len,uint8_t *root,int root_len,uint8_t *exchange,int exchange_len,int ram_mb) {
     if(vm||!bios||!kernel||!root||!exchange||root_len<=0||exchange_len<=0||root_len%SECTOR||exchange_len%SECTOR)return -1;
-    VirtMachineParams p;virt_machine_set_defaults(&p);p.vmc=&riscv_machine_class;p.machine_name="riscv64";p.ram_size=384u<<20;p.rtc_real_time=1;
+    VirtMachineParams p;virt_machine_set_defaults(&p);p.vmc=&riscv_machine_class;p.machine_name="riscv64";p.ram_size=(ram_mb==128||ram_mb==256||ram_mb==512||ram_mb==1024?(unsigned)ram_mb:384u)<<20;p.rtc_real_time=1;
     p.cmdline="console=hvc0 root=/dev/vda rw loglevel=3";
     p.files[VM_FILE_BIOS]=(VMFileEntry){NULL,bios,bios_len};p.files[VM_FILE_KERNEL]=(VMFileEntry){NULL,kernel,kernel_len};
     console.write_data=output;console.read_data=read_input;p.console=&console;

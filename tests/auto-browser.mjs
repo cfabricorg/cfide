@@ -46,11 +46,11 @@ try{
   await page.keyboard.insertText(' ');await page.keyboard.insertText(' ');await page.keyboard.insertText(' ');
   assert.equal(await stale(),'true');
   assert.match(await page.locator('#metrics').innerText(),/compiler version 1/);
-  assert.ok(await page.isVisible('#download'));
+  await page.click('[data-pane=details]');assert.ok(await page.isVisible('#download'));await page.click('[data-pane=code]');await editor.focus();
   await page.waitForTimeout(100);
   assert.equal(requests.length,1);
   await page.waitForFunction(()=>document.querySelector('#build-status').textContent.includes('Auto-building'));
-  for(let i=0;i<200&&requests.length<2;i++)await page.waitForTimeout(10);
+  for(let i=0;i<400&&requests.length<2;i++)await page.waitForTimeout(10);
   assert.equal(requests.length,2);
   // Change source, target and flags while the old request is still in flight.
   await page.keyboard.insertText('// latest');

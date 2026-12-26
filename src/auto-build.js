@@ -1,12 +1,12 @@
 // One debounced, serial build lane. Editing never queues intermediate versions;
 // an in-flight build can finish (and reuse its compiler), but cannot publish.
-export function autoBuild({canStart,build,complete,failed,changed=()=>{},delay=300}) {
+export function autoBuild({canStart,build,complete,failed,changed=()=>{},delay=2000}) {
   let version=0,pending=null,running=null,timer;
   function wake(){
     clearTimeout(timer);
     timer=null;
     if(pending&&!running&&canStart())
-      timer=setTimeout(start,Math.max(0,pending.at+delay-performance.now()));
+      timer=setTimeout(start,Math.max(0,pending.at+(typeof delay==='function'?delay():delay)-performance.now()));
     changed();
   }
   function start(){

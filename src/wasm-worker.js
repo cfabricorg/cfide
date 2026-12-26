@@ -1,6 +1,7 @@
 import {wasmText} from './binary.js';
 import {stdio} from './stdio.js';
-self.onmessage = async ({data:{action,bytes,preferred}}) => {
+let cachedBytes,cachedModule;
+const handle = async ({data:{action,bytes,preferred}}) => {
   let finishOutput=()=>{};
   try {
     if (action === 'inspect') {
@@ -8,7 +9,11 @@ self.onmessage = async ({data:{action,bytes,preferred}}) => {
       self.postMessage({text:await wasmText(bytes), exports:WebAssembly.Module.exports(module).filter(e=>e.kind==='function').map(e=>e.name)});
       return;
     }
-    const module = await WebAssembly.compile(bytes);
+    const setup=performance.now();
+    if(!cachedBytes||cachedBytes.length!==bytes.length||!bytes.every((b,i)=>b===cachedBytes[i])){
+      cachedModule=await WebAssembly.compile(bytes);cachedBytes=bytes;
+    }
+    const module=cachedModule;
     const env = Object.create(null);
     for (const name of ['sin','cos','tan','sqrt','exp','log','log2','log10','pow','abs','floor','ceil','round','trunc','atan','atan2','asin','acos','sinh','cosh','tanh','hypot','min','max']) env[name] = Math[name];
     env.fmod = (a,b)=>a%b; env.fabs = Math.abs;
@@ -121,6 +126,7 @@ self.onmessage = async ({data:{action,bytes,preferred}}) => {
     const entry=instance.exports[name];
     try { result = interactive?await WebAssembly.promising(entry)():entry(); } catch (e) { if(exit===undefined) throw e; result=exit; }
     finishOutput();
-    self.postMessage({text:`${name}() → ${String(result)}`, runMs:performance.now()-start,frame},frame?[frame.pixels.buffer]:[]);
-  } catch(e) { finishOutput();self.postMessage({error:String(e.message||e)}); }
+    self.postMessage({text:`${name}() → ${String(result)}`, runMs:performance.now()-start,setupMs:start-setup,frame},frame?[frame.pixels.buffer]:[]);
+  } catch(e) { finishOutput();self.postMessage({error:String(e.message||e)}); } finally {self.onmessage=handle;}
 };
+self.onmessage=handle;

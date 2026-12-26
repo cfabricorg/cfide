@@ -4,14 +4,14 @@ import {parseR2} from './r2.js';
 import {decodeSnapshot,SYNC_DISK} from './sync.js';
 const HEADER=512, EXCHANGE=20*1024*1024;
 const decoder=new TextDecoder();
-function request(files,path,preset,run,artifact,rpc){
+function request(files,path,preset,run,artifact,rpc,pkg=false){
   validate(files);
   const size=(rpc||artifact)?.length||0;
   if(size>MAX_BYTES)throw Error('Guest artifact exceeds 16 MiB');
   const bytes=new Uint8Array(!preset&&!rpc?SYNC_DISK:EXCHANGE+Math.ceil(size/512)*512), view=new DataView(bytes.buffer);
-  bytes.set(encoder.encode(rpc?'CFL1':preset?'CFQ2':'CFS1'));
+  bytes.set(encoder.encode(pkg?'CFP1':rpc?'CFL1':preset?'CFQ2':'CFS1'));
   view.setUint32(4,preset?preset.mask:size,true);
-  view.setUint32(8,+(run&&preset?.os==='native'),true);
+  view.setUint32(8,+(run&&(pkg||preset?.os==='native')),true);
   view.setUint32(12,files.size,true);
   if(preset)bytes.set(encoder.encode(preset.id),20);
   let offset=HEADER;
@@ -92,10 +92,10 @@ self.onmessage=async({data})=>{
   }
   try{
     const {base,path,run,files,rpc}=data;shell=data.action==='shell';
-    const live=data.action==='live-build';
-    let preset=shell||rpc?null:resolveBuild(data);
+    const live=data.action==='live-build',pkg=data.action==='package';
+    let preset=shell||rpc||pkg?null:resolveBuild(data);
     if(live&&(preset.direct||run))throw Error('Live guest only builds artifacts');
-    interactive=shell||(run&&preset?.os==='native');
+    interactive=shell||(run&&(pkg||preset?.os==='native'));
     const url=new URL('tinyemu.js',base).href;
     const [{default:factory},bios,kernel,root]=await Promise.all([import(/* @vite-ignore */url),fetchAsset(new URL('bbl64.bin',base).href),fetchAsset(new URL('kernel-riscv64.bin',base).href),fetchAsset(new URL('root.img.gz',base).href,true)]);
     let output='',prompt='',started=false,t0,reply;
@@ -105,9 +105,9 @@ self.onmessage=async({data})=>{
       locateFile:name=>new URL(name,base).href
     });
     const alloc=data=>{const p=instance._malloc(data.length);if(!p)throw Error('Guest memory allocation failed');instance.HEAPU8.set(data,p);return p;};
-    const disk=request(files,path,preset,run,data.artifact,rpc);
+    const disk=request(files,path,preset,run,data.artifact,rpc,pkg);
     const b=alloc(bios),k=alloc(kernel),r=alloc(root),x=alloc(disk);
-    if(instance._cfvm_start(b,bios.length,k,kernel.length,r,root.length,x,disk.length))throw Error('Guest boot failed');instance._free(b);instance._free(k);
+    if(instance._cfvm_start(b,bios.length,k,kernel.length,r,root.length,x,disk.length,data.ram))throw Error('Guest boot failed');instance._free(b);instance._free(k);
     let syncing, syncAvailable=false;
     const syncHeader=()=>new DataView(instance.HEAPU8.buffer,x,HEADER);
     function pollSync(){
@@ -181,6 +181,7 @@ self.onmessage=async({data})=>{
             const bytes=instance.HEAPU8.slice(x+HEADER,x+HEADER+size);
             self.postMessage({bytes},[bytes.buffer]);return;
           }
+          if(pkg){if(status)throw Error('CF Package failed (exit '+exit+')');self.postMessage({exit});return;}
           if(!status&&preset.direct){self.postMessage({exit});return;}
           if(status||!size||size>MAX_BYTES){
             const error='Guest build failed (status '+status+', compiler exit '+exit+')';

@@ -99,6 +99,8 @@ export function shellKeys(term){
 export function scrollback(term){
   const el=term.element;
   let y;
+  const history=()=>el.classList.toggle('has-history',term.buffer.active.baseY>0);
+  term.onRender(history);term.onScroll(history);term.onResize(history);
   term.buffer.onBufferChange(buffer=>{
     el.classList.toggle('alternate',buffer.type==='alternate');
     y=null;

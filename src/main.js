@@ -26,10 +26,10 @@ const $=id=>document.getElementById(id);
 let files=defaultFiles(), tabs=['main.c'], active='main.c', db, result, pane='code', job, backend, vmAvailable=false, shellWorker, timer, command='';
 const selection=compilerControls(()=>isWasm(files.get(active))?controls():invalidate());
 let inspection,r2Result,dirty=false,lspTask,lspTimer,entry='main.c',revision=0,resultRevision=-1,ready=false,buildError='',manualRun=false;
-let liveWorker,liveController,liveUnavailable=false;
+let liveWorker,liveController,liveUnavailable=false,liveRam, wasmRunner, buildMarks=[],lspMarks=[];
 let shellBase,shellSyncReady=false,shellSyncPending,syncCounter=0,syncBusy=false;
 const vmBase=new URL('./toolchain/',document.baseURI).href;
-function vmWorker(){return new Worker(new URL('./vm-worker.js',import.meta.url),{type:'module'});}
+function vmWorker(){const w=new Worker(new URL('./vm-worker.js',import.meta.url),{type:'module'});const post=w.postMessage.bind(w);w.postMessage=(data,...args)=>post({...data,ram:Number(ram.value)},...args);return w;}
 function setting(id,fallback,apply){
   const el=$(id),check=el.type==='checkbox';
   let value=String(fallback);
@@ -43,6 +43,10 @@ function setting(id,fallback,apply){
   return el;
 }
 for(let n=9;n<=22;n++)$('font-size').append(new Option(n+' px',n));
+const ram=setting('vm-ram',384,()=>{if(!live.running)stopLiveGuest();});
+const delay=setting('build-delay',2000,()=>live.wake());
+const accent=setting('accent','blue',()=>document.documentElement.dataset.accent=accent.value);
+document.documentElement.dataset.accent=accent.value;
 const font=setting('font-size',matchMedia('(max-width:760px)').matches?11:12,()=>{
   term.options.fontSize=programTerm.options.fontSize=Number(font.value);
   fitTerminal();fitProgram();
@@ -57,7 +61,7 @@ let consoleView='terminal';
 function showConsole(view){
   consoleView=view;
   for(const button of document.querySelectorAll('[data-console]'))button.classList.toggle('selected',button.dataset.console===view);
-  $('program-output').hidden=view!=='program';$('build-output').hidden=view!=='build';
+  $('program-output').hidden=view!=='program';$('screen').hidden=$('png').hidden=view!=='image';$('clear').hidden=view==='image';$('build-output').hidden=view!=='build';
   $('build-diagnostics').hidden=view!=='build'||!$('build-diagnostics').childElementCount;
   if($('terminal').parentElement===$('output')){
     $('terminal').hidden=view!=='terminal';
@@ -160,16 +164,37 @@ async function flushSave(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushSave();});
 window.addEventListener('pagehide',flushSave);
-const highlight=syntaxHighlighting(HighlightStyle.define([{tag:[tags.keyword,tags.operatorKeyword],color:'#e4a6e9'},{tag:[tags.typeName,tags.standard(tags.name)],color:'#91d9d5'},{tag:[tags.number,tags.bool,tags.atom],color:'#f4c38d'},{tag:[tags.string,tags.regexp],color:'#b8e4a1'},{tag:[tags.function(tags.variableName),tags.definition(tags.variableName)],color:'#a9c8ff'},{tag:tags.comment,color:'#95a9a9',fontStyle:'italic'}]));
+const originalHighlight=syntaxHighlighting(HighlightStyle.define([{tag:[tags.keyword,tags.operatorKeyword],color:'#e4a6e9'},{tag:[tags.typeName,tags.standard(tags.name)],color:'#91d9d5'},{tag:[tags.number,tags.bool,tags.atom],color:'#f4c38d'},{tag:[tags.string,tags.regexp],color:'#b8e4a1'},{tag:[tags.function(tags.variableName),tags.definition(tags.variableName)],color:'#a9c8ff'},{tag:tags.comment,color:'#95a9a9',fontStyle:'italic'}]));
 const theme=EditorView.theme({'&':{backgroundColor:'#171e22',color:'#e4ecec'},'.cm-gutters':{backgroundColor:'#171e22',color:'#789095'},'.cm-activeLine':{backgroundColor:'#ffffff0a'},'.cm-activeLineGutter':{backgroundColor:'#ffffff0a'},'.cm-cursor':{borderLeftColor:'#9ee3a8'},'.cm-selectionBackground':{background:'#354c4a'}},{dark:true});
 const editor=new EditorView({parent:$('editor')});
+const editorColors=new Compartment();
+const editorTheme=setting('editor-theme','one',()=>editor.dispatch({effects:editorColors.reconfigure(editorStyle())}));
+function editorStyle(){
+  if(editorTheme.value==='editor')return [theme,originalHighlight];
+  const gb=editorTheme.value==='gb',bg=gb?'#203c2e':'#282c34',fg=gb?'#e0f8cf':'#abb2bf';
+  return [EditorView.theme({'&':{backgroundColor:bg,color:fg},'.cm-gutters':{backgroundColor:bg,color:gb?'#86c06c':'#828997'},'.cm-cursor':{borderLeftColor:fg}},{dark:true}),
+    syntaxHighlighting(HighlightStyle.define([{tag:tags.keyword,color:gb?'#86c06c':'#c678dd'},{tag:tags.typeName,color:gb?'#a0c090':'#e5c07b'},{tag:tags.number,color:gb?fg:'#d19a66'},{tag:tags.string,color:gb?'#a0c090':'#98c379'},{tag:tags.comment,color:gb?'#86c06c':'#7f848e'},{tag:tags.function(tags.variableName),color:gb?fg:'#61afef'}]))];
+}
+function markEditor(){
+  if(!active||$('editor').hidden)return;
+  const doc=editor.state.doc;
+  const marks=buildMarks.filter(d=>d.path===active).flatMap(d=>{
+    if(d.line<1||d.line>doc.lines)return [];
+    const line=doc.line(d.line),from=d.column===null?line.from:line.from+d.column-1;
+    if(from>line.to)return [];
+    return [{from,to:d.column===null?line.to:Math.min(line.to,from+1),severity:/^warning/i.test(d.message)?'warning':'error',message:d.message,source:'CFabric'}];
+  });
+  editor.dispatch(setDiagnostics(editor.state,[...marks,...lspMarks]));
+}
 const keys=new Compartment();
 const vi=setting('vi',false,()=>editor.dispatch({effects:keys.reconfigure(vi.checked?vim():[])}));
 const auto=setting('auto-build',true,()=>{
   if(auto.checked){liveUnavailable=false;if(resultRevision!==revision||buildError)live.request();}
-  else{live.cancel();stopLiveGuest();}
+  else{live.cancel();stopLiveGuest();if(automaticRun)job?.abort();}
   controls();
 });
+let automaticRun=false;
+const autorun=setting('auto-run',false,()=>{if(!autorun.checked){if(automaticRun)job?.abort();}else if(auto.checked)live.request();});
 Vim.defineEx('write','w',flushSave);
 function button(text, fn, label){const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(label)b.setAttribute('aria-label',label);return b;}
 function stopLsp(){
@@ -206,7 +231,7 @@ async function analyzeLsp(method){
     if(live.running)live.request();
     stopLiveGuest();live.wake();
   }
-  const text=state.doc.toString(),line=state.doc.lineAt(state.selection.main.head);
+  const analyzedRevision=revision,text=state.doc.toString(),line=state.doc.lineAt(state.selection.main.head);
   const position=method?{line:line.number-1,character:state.selection.main.head-line.from}:undefined;
   $('lsp-status').textContent='CFLSP…';$('lsp-results').hidden=true;$('lsp-check').disabled=true;
   try{
@@ -220,12 +245,12 @@ async function analyzeLsp(method){
       const result=await workerCall(vmWorker(),{action:'lsp',base:vmBase,files:project,rpc:bytes},signal,90000);
       info=parseLsp(result.bytes,uri,root);
     }
-    if(signal.aborted||path!==active||editor.state.doc!==state.doc)return;
+    if(signal.aborted||path!==active||revision!==analyzedRevision||editor.state.doc!==state.doc)return;
     const diagnostics=(info.diagnostics||[]).flatMap(d=>{
       const from=lspOffset(state.doc,d.range?.start),to=lspOffset(state.doc,d.range?.end);
       return from===null||to===null||to<from?[]:[{from,to,severity:d.severity===1?'error':d.severity===2?'warning':'info',message:String(d.message),source:'CFLSP'}];
     });
-    editor.dispatch(setDiagnostics(editor.state,diagnostics));
+    lspMarks=diagnostics;markEditor();
     $('lsp-status').textContent=info.diagnostics===null?'CFLSP: no diagnostics reported':`CFLSP: ${diagnostics.length} diagnostic${diagnostics.length===1?'':'s'}`;
     const locations=(method==='references'?info.references:method==='definition'?info.definitions:info.symbols.map(s=>({path,range:s.selectionRange||s.range,name:s.name})))
       .filter(x=>files.has(x.path)&&x.range);
@@ -250,7 +275,7 @@ function open(path,changed=false){
   const data=snapshot().get(path);
   if(!data)return;
   active=path;
-  stopLsp();
+  lspMarks=[];stopLsp();
   if(isSource(path)&&!/\.(h|ads)$/i.test(path))entry=path;
   if(changed||before!==buildPath()||isWasm(data))invalidate();
   if(!tabs.includes(path))tabs.push(path);
@@ -260,7 +285,7 @@ function open(path,changed=false){
   $('binary-preview').hidden=text;
   if(text){
     editor.setState(EditorState.create({doc:decoder.decode(data),extensions:[
-      keys.of(vi.checked?vim():[]),basicSetup,theme,highlight,mode(path),assistance(),lintGutter(),
+      keys.of(vi.checked?vim():[]),basicSetup,editorColors.of(editorStyle()),mode(path),assistance(),lintGutter(),
       keymap.of([{key:'F12',run:()=>{analyzeLsp('definition');return true;}},{key:'Shift-F12',run:()=>{analyzeLsp('references');return true;}}]),
       EditorView.contentAttributes.of({autocorrect:'off',autocapitalize:'off'}),
       EditorView.updateListener.of(u=>{
@@ -271,6 +296,7 @@ function open(path,changed=false){
         scheduleLsp();
       })
     ]}));
+    markEditor();
   }else{
     previewBinary();
     setResult({bytes:data,name:path,mode:'Imported binary'});
@@ -413,9 +439,9 @@ function setResult(value){
     canvas.width=width;
     canvas.height=height;
     canvas.getContext('2d').putImageData(new ImageData(pixels,width,height),0,0);
-    pane='image';
-    canvas.parentElement.querySelector('nav').scrollLeft=0;
-  }else if(canvas.width)canvas.width=0;
+    document.querySelector('[data-console=image]').hidden=false;
+    if(!automaticRun||!shellWorker||consoleView!=='terminal')showConsole('image');
+  }
   renderAnalysis();
 }
 // Measure the pane itself, including when a split divider moves.
@@ -435,11 +461,11 @@ function preview(id,getBytes){
   return ()=>paint(true);
 }
 const previewBinary=preview('binary-preview',()=>files.get(active));
-const themeSelect=setting('theme','editor',applyTheme);
+const themeSelect=setting('theme','onedark',applyTheme);
 function applyTheme(){
   $('inspect').dataset.theme=themeSelect.value;
   const css=getComputedStyle($('inspect'));
-  const colors={...term.options.theme};
+  const colors={...term.options.theme,background:themeSelect.value==='editor'?'#101619':css.getPropertyValue('--paper').trim()};
   for(const key of ['red','green','yellow','blue','cyan','magenta']){
     colors[key]=css.getPropertyValue('--'+key).trim();
   }
@@ -454,14 +480,13 @@ function renderAnalysis(){
   $('download').hidden=!r?.bytes;
   for(const b of panes){
     if(b.dataset.pane==='r2')b.hidden=!vmAvailable||!r?.bytes||!!r.text;
-    if(b.dataset.pane==='image')b.hidden=!r?.frame;
     if(b.dataset.pane==='code')b.textContent=r?.wat?'WAT':r?.tool==='r2'?'ASM':'Generated';
     if(b.dataset.pane==='asm')b.hidden=!(r?.wat&&r.disassembly);
     if(b.hidden&&b.dataset.pane===pane)pane='code';
   }
   for(const b of panes)b.classList.toggle('selected',b.dataset.pane===pane);
   const displayed=listing(r,pane);
-  const image=pane==='image',shell=pane==='r2';
+  const details=pane==='details',shell=pane==='r2';
   if(shell!==($('terminal').parentElement===$('r2-shell'))){
     $(shell?'r2-shell':'output').append($('terminal'),$('keys'));
   }
@@ -469,18 +494,12 @@ function renderAnalysis(){
   $('terminal').hidden=!shell&&consoleView!=='terminal';
   $('keys').hidden=!shellWorker||(!shell&&consoleView!=='terminal');
   $('return-terminal').hidden=!shell||consoleView!=='terminal';
-  $('metrics').hidden=shell;
-  $('screen').hidden=$('png').hidden=!image;
-  $('analysis').hidden=image||shell;
-  if(shell){$('download').hidden=true;return;}
-  if(image){
-    $('download').hidden=true;
-    $('metrics').textContent=r.frame.width+' × '+r.frame.height+' RGBA';
-    return;
-  }
+  $('build-details').hidden=!details;
+  $('analysis').hidden=details||shell;
+  if(shell)$('download').hidden=true;
   if(!r){$('analysis').textContent='Build a source file or select a binary.';return;}
-  for(const [key,value] of [['Mode',r.mode],['Exit',r.guestRunMs==null?undefined:r.exit],['Tool',r.tool],['Compiler',r.buildMs==null?null:r.buildMs.toFixed(2)+' ms'],['Guest build',r.guestBuildMs==null?null:r.guestBuildMs.toFixed(2)+' ms'],['Guest run',r.guestRunMs==null?null:r.guestRunMs.toFixed(2)+' ms'],['Guest request',r.guestWallMs==null?null:r.guestWallMs.toFixed(2)+' ms'],['Wall',r.wallMs==null?null:r.wallMs.toFixed(2)+' ms'],['Run',r.runMs==null?null:r.runMs.toFixed(3)+' ms'],['Binary',r.bytes?.length+' B'],['Instructions',r.instructions],['Exports',r.functions?.length]]){if(value==null)continue;const s=document.createElement('span');s.textContent=key+' · '+value;$('metrics').append(s);}
-  if(displayed)return;
+  for(const [key,value] of [['Mode',r.mode],['Exit',r.guestRunMs==null?undefined:r.exit],['Tool',r.tool],['Compiler',r.buildMs==null?null:r.buildMs.toFixed(2)+' ms'],['Guest build',r.guestBuildMs==null?null:r.guestBuildMs.toFixed(2)+' ms'],['Guest run',r.guestRunMs==null?null:r.guestRunMs.toFixed(2)+' ms'],['Guest request',r.guestWallMs==null?null:r.guestWallMs.toFixed(2)+' ms'],['Wall',r.wallMs==null?null:r.wallMs.toFixed(2)+' ms'],['Setup',r.setupMs==null?null:r.setupMs.toFixed(2)+' ms'],['Run',r.runMs==null?null:r.runMs.toFixed(3)+' ms'],['Binary',r.bytes?.length+' B'],['Instructions',r.instructions],['Exports',r.functions?.length]]){if(value==null)continue;const s=document.createElement('span');s.textContent=key+' · '+value;$('metrics').append(s);}
+  if(displayed||details||shell)return;
   const missing=r.tool==='r2'?'r2 found no function here. Try r2 /tmp/program in the Linux shell.':
     r.text?'This target emits text. Select a binary output for r2 analysis.':'No r2 analysis for this file.';
   $('analysis').textContent=pane==='pseudo'?r.pseudo||missing:
@@ -497,7 +516,7 @@ function showAnalysis(name){
     if(!shellWorker){
       startShell();
       r2Result=result;
-      shellWorker.postMessage({input:'r2 -N -e scr.utf8=true -c aa /tmp/program\n'});
+      shellWorker.postMessage({input:'r2 -N -e scr.utf8=true -e scr.color=3 -c ' + JSON.stringify((['onedark','gb','gentoo','dracula'].includes(themeSelect.value)?'eco '+themeSelect.value+';':'')+'aa') + ' /tmp/program\n'});
     }
     fitTerminal();
     term.focus();
@@ -514,6 +533,7 @@ $('png').onclick=()=>$('screen').toBlob(blob=>{if(blob)download('frame.png',blob
 $('download').onclick=()=>{if(result)download(result.name,result.bytes);};
 let guestInput,stdin,inputLine='';
 function readLine(send){
+  if(automaticRun){send(null);return;}
   stdin=send;
   $('program-eof').hidden=consoleView!=='program';
   if(consoleView==='program')programTerm.focus();
@@ -547,7 +567,12 @@ $('program-eof').onclick=()=>{
   else guestInput?.postMessage({input:'\x04'});
   programTerm.focus();
 };
-function wasm(action,bytes,signal,preferred){return workerCall(new Worker(new URL('./wasm-worker.js',import.meta.url),{type:'module'}),{action,bytes,preferred},signal,30000,programLog,readLine);}
+async function wasm(action,bytes,signal,preferred){
+  if(action==='inspect')return workerCall(new Worker(new URL('./wasm-worker.js',import.meta.url),{type:'module'}),{action,bytes},signal);
+  const worker=wasmRunner??=new Worker(new URL('./wasm-worker.js',import.meta.url),{type:'module'});
+  try{return await workerCall(worker,{action,bytes,preferred},signal,30000,programLog,readLine,true);}
+  catch(e){wasmRunner=null;throw e;}
+}
 async function inspectBinary(bytes,name){
   const task=inspection=new AbortController();
   try{
@@ -576,6 +601,12 @@ about.addEventListener('toggle',async()=>{
   if(!about.open)return;
   $('compiler-local').textContent=backend?'Local compiler: '+backend.version+' · commit not reported by executable':'Local compiler: not connected';
   const guest=$('compiler-guest');guest.replaceChildren();
+  const r2=$('r2-version');r2.textContent='radare2: unavailable';
+  if(vmAvailable)fetch(new URL('radare2.json',vmBase)).then(r=>r.json()).then(info=>{
+    if(!/^[a-f0-9]{40}$/.test(info.commit))return;
+    const a=document.createElement('a');a.textContent=info.commit;a.href='https://github.com/radareorg/radare2/commit/'+info.commit;a.target='_blank';a.rel='noopener';
+    r2.replaceChildren('radare2 '+info.version+' · ',a);
+  }).catch(()=>{});
   if(!vmAvailable){guest.textContent='RV64 guest: unavailable';return;}
   guest.textContent='RV64 guest: loading build identity…';
   try{
@@ -601,9 +632,11 @@ function buildPath(){
   if(files.has(entry)&&isSource(entry))return entry;
   return isSource(active)?active:[...files.keys()].find(p=>isSource(p)&&!/\.(h|ads)$/i.test(p));
 }
+function packageMode(){return files.has('cfabric.toml');}
 function autoReason(){
   const path=buildPath(),preset=selection();
   if(!ready)return 'Detecting compiler…';
+  if(packageMode())return 'CF Package · manual Build / Run';
   if(!path)return 'Select a source file';
   if(isWasm(files.get(path)))return 'Imported WebAssembly';
   if(preset.direct)return 'Direct mode · use Run';
@@ -620,16 +653,16 @@ function diagnostics(text){
 function updateBuildStatus(){
   const stale=!!result&&resultRevision!==revision,reason=autoReason();
   const status=job?(manualRun?'Running…':'Building…'):
-    auto.checked&&reason?reason:
-    auto.checked&&(live.pending||live.running)?(live.running?'Auto-building…':'Auto-build queued…'):
-    buildError?'Build failed · see Build tab':result&&!stale?'Up to date':
-    auto.checked?'Waiting for source':'Manual build';
+    auto.checked&&reason&&!packageMode()?reason:
+    auto.checked&&!reason&&(live.pending||live.running)?(live.running?'Auto-building…':'Auto-build queued…'):
+    buildError?'Build failed · see Build tab':resultRevision===revision?'Up to date':
+    packageMode()?'CF Package · manual Build / Run':auto.checked?'Waiting for source':'Manual build';
   $('build-status').textContent=status+(stale?' · showing previous build (stale)':'');
   $('build-status').dataset.stale=String(stale);
   $('build-status').title=buildError;
   const indicator=$('build-indicator');
   indicator.textContent=job?(manualRun?'Running…':'Building…'):
-    auto.checked&&reason?'Auto-build paused':
+    packageMode()?(buildError?'Build failed':resultRevision===revision?'Up to date':'CF Package'):auto.checked&&reason?'Auto-build paused':
     auto.checked&&(live.pending||live.running)?'Building…':
     buildError?'Build failed':stale?'Stale':!auto.checked?'Auto-build off':result?'Up to date':'';
   indicator.dataset.stale=String(stale);
@@ -638,7 +671,7 @@ function updateBuildStatus(){
 
 }
 const live=autoBuild({
-  canStart:canAutoBuild,
+  canStart:canAutoBuild,delay:()=>Number(delay.value),
   changed:updateBuildStatus,
   async build(at){
     const context=buildContext(false,true,at);
@@ -647,7 +680,7 @@ const live=autoBuild({
   },
   complete({value,context}){
     buildError='';diagnostics(context.output);publishDiagnostics(context);
-    if(value)setResult(value);
+    if(value){setResult(value);if(autorun.checked&&context.preset.runnable&&isWasm(value.bytes))queueMicrotask(()=>{if(auto.checked&&autorun.checked&&result===value&&resultRevision===revision&&!job)build(true,true);});}
   },
   failed(error){
     buildError=error.message;
@@ -659,34 +692,37 @@ const live=autoBuild({
 });
 function controls() {
   const t=selection(),path=buildPath(),data=files.get(path),wasmFile=isWasm(data);
-  const canRun=wasmFile||t.runnable&&(t.os==='wasm'||(backend?backend.allowNativeRun:vmAvailable));
+  const pkg=packageMode();
+  const canRun=pkg?vmAvailable||!!backend?.allowNativeRun:wasmFile||t.runnable&&(t.os==='wasm'||(backend?backend.allowNativeRun:vmAvailable));
   let label=t.os+' · '+t.arch;
   if(t.os==='wasm')label=t.arch;
   if(t.os==='native')label=t.format!=='Executable'?t.format:vmAvailable&&!backend?'RV64 guest':'Native';
+  if(pkg)label='CF Package';
   $('configure').firstElementChild.textContent=label;
   const direct=t.direct&&!wasmFile;
-  $('build').hidden=auto.checked;
-  $('build').disabled=!!job||!data||direct;
-  $('build').title=direct?'Direct mode runs without emitting a binary':'';
-  $('run').disabled=!!job||!data||!canRun;
-  $('run').title=canRun?'':t.os==='native'&&t.runnable?'Native execution requires --allow-native-run':'Cross targets are build-only';
+  $('build').hidden=auto.checked&&!pkg;
+  $('build').disabled=!!job||(pkg?!(vmAvailable||backend?.allowNativeRun):!data||direct);
+  $('build').title=direct&&!pkg?'Direct mode runs without emitting a binary':'';
+  $('run').disabled=!!job||(!pkg&&!data)||!canRun;
+  $('run').title=canRun?'':pkg?'CF Package requires the browser VM or a trusted native bridge':t.os==='native'&&t.runnable?'Native execution requires --allow-native-run':'Cross targets are build-only';
   $('stop').disabled=!job;
   $('shell').disabled=!vmAvailable;
   $('sync-shell').disabled=!shellSyncReady||syncBusy;
   $('program-eof').hidden=consoleView!=='program'||(!stdin&&!guestInput);
   const source='./'+(path||'source');
-  $('invocation').textContent=wasmFile?'Imported WebAssembly':[
+  $('invocation').textContent=pkg?'cfpkg build / run':wasmFile?'Imported WebAssembly':[
     'cfabric',...t.args,'-I .',...(direct?[]:['-o',t.name]),/\s/.test(source)?JSON.stringify(source):source
   ].join(' ');
   updateBuildStatus();
 }
 function publishDiagnostics(context,error){
   const {project,preset,output}=context;
-  const list=context.diagnostics??(!backend&&!preset.direct&&(!error||/Guest build failed \(status 2,/.test(error.message))?guestDiagnostics(output,project):[]);
-  showBuildDiagnostics(list,project);
+  const list=context.diagnostics??(!backend&&!preset.direct&&(!error||/Guest build failed \(status 2,|CF Package failed/.test(error.message))?guestDiagnostics(output,project):[]);
+  buildMarks=list;showBuildDiagnostics(list,project);markEditor();
 }
 function invalidate() {
   revision++;
+  buildMarks=[];lspMarks=[];const version=revision;queueMicrotask(()=>{if(revision===version)markEditor();});
   job?.abort();
   inspection?.abort();
   buildError='';diagnostics('');showBuildDiagnostics([],files);
@@ -703,7 +739,8 @@ async function guestBuild(context){
   const {id:target,flags}=preset;
   if(!vmAvailable)throw Error('Compiler unavailable: prepare the browser toolchain, start npm start or import a Wasm module.');
   if(automatic){
-    if(!liveWorker){liveWorker=vmWorker();write('Booting reusable RISC-V Linux…\n');}
+    if(liveWorker&&liveRam!==ram.value)stopLiveGuest();
+    if(!liveWorker){liveRam=ram.value;liveWorker=vmWorker();write('Booting reusable RISC-V Linux…\n');}
     const controller=liveController=new AbortController();
     let result;
     try{
@@ -780,47 +817,62 @@ async function compile(context) {
       try{
         const legacy=/\.py$/i.test(path)&&decoder.decode(data).split('\n').every(line=>/^(?:$|\s|#|def )/.test(line));
         const x=await wasm('run',r.bytes,signal,legacy?'run':undefined);
-        r.runMs=x.runMs;r.frame=x.frame;programTerm.write('\x1b[0m');programLine('\n'+x.text);
+        r.runMs=x.runMs;r.setupMs=x.setupMs;r.frame=x.frame;programTerm.write('\x1b[0m');programLine('\n'+x.text);
       }catch(e){programTerm.write('\x1b[0m');if(signal?.aborted)throw e;programLine('Run: '+e.message);}
     }
   }
   if(!cached)r.wallMs=performance.now()-at;
   return r;
 }
-async function build(run=false) {
-  if(job||!buildPath())return;
+async function build(run=false,automatic=false) {
+  if(job||(!buildPath()&&!packageMode()))return;
   stopLsp();$('lsp-check').disabled=true;
   if(!shellWorker&&command){command='';term.write('\r\n');}
   if(run)programTerm.reset();
-  showPanel('output');showConsole(run?'program':'build');
-  const cached=run&&auto.checked&&resultRevision===revision&&isWasm(result?.bytes)?result:null;
+  if(!automatic){showPanel('output');showConsole(run?'program':'build');}
+  const cached=!packageMode()&&run&&resultRevision===revision&&isWasm(result?.bytes)?result:null;
   const controller=job=new AbortController(),version=revision;
   const {signal}=controller;
-  manualRun=run;
+  manualRun=run;automaticRun=automatic;
   live.cancel();
   // Release the reusable build guest before an uncached manual build/run.
   if(!cached)stopLiveGuest();
   controls();
   const context=buildContext(run,false,performance.now(),signal);
   context.cached=cached;
-  if(!cached){diagnostics('');showBuildDiagnostics([],files);}
+  if(!cached){diagnostics('');buildMarks=[];showBuildDiagnostics([],files);markEditor();}
   try{
     // Do not race the single-request HTTP compiler with a superseded auto-build.
     await live.drain();
     if(signal.aborted)return;
     if(run&&$('run').title)throw Error($('run').title);
-    const r=await compile(context);
+    let r;
+    if(packageMode()){
+      if(backend?.allowNativeRun){
+        const response=await fetch('./api/build',{method:'POST',headers:{'Content-Type':'application/json','X-CF-Token':backend.token},body:JSON.stringify({package:true,run,files:[...context.project].map(([p,b])=>[p,toBase64(b)])}),signal});
+        const info=await response.json();context.output=info.output||'';
+        if(!response.ok)throw Error(info.error||'CF Package failed');
+        if(run)programLog(info.programOutput||'');
+      }else if(vmAvailable){
+        const worker=vmWorker();
+        if(run)guestInput=worker;
+        controls();
+        const reply=await workerCall(worker,{action:'package',base:vmBase,files:context.project,run},signal,120000,(t,channel)=>channel==='program'?programTerm.write(t):context.write(t));
+        if(run)programLine('Guest exit: '+reply.exit);
+      }else throw Error('CF Package requires the browser VM or a trusted native bridge');
+      if(!signal.aborted&&version===revision){resultRevision=revision;result=null;renderAnalysis();}
+    }else r=await compile(context);
     if(signal.aborted||version!==revision)return;
     buildError='';if(!cached){diagnostics(context.output);publishDiagnostics(context);}
     if(r){
       setResult(r);buildLog(`${r.bytes.length} bytes · ${r.mode}\n`);
-      if((!run||r.frame)&&document.body.dataset.view==='output')showPanel('inspect');
+      if(!automatic&&!run&&document.body.dataset.view==='output')showPanel('inspect');
     }
   }catch(e){
     if(!signal.aborted&&version===revision){buildError=e.message;diagnostics(context.output+'\n'+e.message);publishDiagnostics(context,e);showConsole('build');}
     if(run)programLine(signal.aborted?'Stopped':'Build failed — see Build');
   }finally{
-    guestInput=stdin=null;inputLine='';job=null;
+    guestInput=stdin=null;inputLine='';job=null;automaticRun=false;
     live.wake();controls();scheduleLsp();
   }
 }

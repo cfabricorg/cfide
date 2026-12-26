@@ -69,7 +69,7 @@ try {
   await page.locator('#target').selectOption('native');await page.getByRole('button',{name:'Run',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#metrics').textContent.includes('Native compiler / host'));
   await page.locator('#target').selectOption('windows');
-  assert.ok(await page.locator('#download').isVisible());
+  await page.click('[data-pane=details]');assert.ok(await page.locator('#download').isVisible());await page.click('[data-pane=code]');
   assert.equal(await page.locator('#build-status').getAttribute('data-stale'),'true');
   assert.equal(await page.locator('#run').isDisabled(),true);
   await page.locator('#arch').selectOption('arm64');
@@ -179,7 +179,7 @@ try {
   await page.locator('#run').click();
   await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('No main'));
   await page.locator('#panels [data-view=inspect]').click();
-  assert.ok(await page.locator('#download').isVisible());
+  await page.click('[data-pane=details]');assert.ok(await page.locator('#download').isVisible());await page.click('[data-pane=code]');
   assert.match(await page.locator('#metrics').innerText(),/8 B/);
   await page.locator('#file-input').setInputFiles({name:'tips.c',mimeType:'text/plain',
     buffer:Buffer.from('int triple(int count){return count*3;}\nint main(){return ;}')});
