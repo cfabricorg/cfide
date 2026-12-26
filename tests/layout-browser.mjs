@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 
+export async function openExample(page,path){
+  await page.click('#examples');
+  await page.locator('#example-gallery [data-example='+JSON.stringify(path)+']').click();
+}
+
 export async function desktopLayout(page){
   const pane=id=>page.locator('#'+id);
   const sizes=()=>page.evaluate(()=>Object.fromEntries(['files','work','inspect','output'].map(id=>{
@@ -106,6 +111,27 @@ export async function touchLayout(browser,url){
     assert.ok(await page.locator('#panels').isVisible());
     await page.locator('#panels [data-view=files]').click();
     await page.locator('#files').waitFor({timeout:3000});
+    await page.click('#examples');await page.click('#new-file');
+    await page.locator('#new-file-path').fill('main.c');
+    await page.getByRole('button',{name:'Create',exact:true}).click();
+    assert.ok(await page.locator('#new-file-error').isVisible());
+    await page.locator('#new-file-path').fill('notes/new.c');
+    await page.getByRole('button',{name:'Create',exact:true}).click();
+    assert.equal(await page.locator('#path').textContent(),'notes/new.c');
+    assert.ok(await page.locator('#new-file-dialog').isHidden());
+    await page.locator('#panels [data-view=files]').click();
+    await page.click('#examples');
+    const picker=page.waitForEvent('filechooser');await page.locator('#file-input').click();
+    await (await picker).setFiles({name:'imported.txt',mimeType:'text/plain',buffer:Buffer.from('imported')});
+    await page.waitForFunction(()=>document.querySelector('#path').textContent==='imported.txt');
+    await page.locator('#panels [data-view=files]').click();
+    await page.click('#examples');await page.click('#url');
+    await page.route('https://example.test/example.c',route=>route.fulfill({body:'int main(){return 0;}',headers:{'access-control-allow-origin':'*'}}));
+    await page.locator('#url-input').fill('https://example.test/example.c');
+    await page.locator('#url-form button[type=submit]').click();
+    await page.waitForFunction(()=>document.querySelector('#path').textContent==='example.c');
+    await page.locator('#panels [data-view=files]').click();
+
     await page.locator('#split').click();
     assert.ok(await page.locator('#work').isVisible()&&await page.locator('#output').isVisible());
     await page.locator('#divider').focus();
@@ -117,7 +143,16 @@ export async function touchLayout(browser,url){
     await page.waitForFunction(()=>document.querySelector('#files-divider').offsetWidth>0);
     assert.ok(await value()>before+50);
 
-    await page.selectOption('#examples','examples/mandelbrot.c');
+    await page.click('#examples');
+    const gallery=page.locator('#example-gallery');
+    assert.ok(await gallery.isVisible());
+    await page.locator('#example-search').fill('mandelbrot');
+    assert.equal(await gallery.locator('.example-card:visible').count(),1);
+    await page.waitForFunction(()=>{const img=document.querySelector('[data-example="examples/mandelbrot.c"] img');return img.complete&&img.naturalWidth>0;});
+    await page.locator('#close-gallery').focus();
+    await page.keyboard.press('Escape');
+    await gallery.waitFor({state:'hidden'});
+    await openExample(page,'examples/mandelbrot.c');
     await page.click('#run');
     const screen=page.locator('#screen');
     await screen.waitFor();

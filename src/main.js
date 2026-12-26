@@ -76,6 +76,7 @@ let consoleView='terminal';
 function showConsole(view){
   consoleView=view;
   for(const button of document.querySelectorAll('[data-console]'))button.classList.toggle('selected',button.dataset.console===view);
+  $('run-summary').hidden=!$('run-summary').textContent||!['program','image'].includes(view);
   $('program-output').hidden=view!=='program';$('screen').hidden=$('png').hidden=view!=='image';$('clear').hidden=view==='image';$('build-output').hidden=view!=='build';
   $('build-diagnostics').hidden=view!=='build'||!$('build-diagnostics').childElementCount;
   if($('terminal').parentElement===$('output')){
@@ -117,6 +118,16 @@ function buildLog(text){
 }
 function programLog(text){programTerm.write(cleanText(text,true));}
 function programLine(text){programTerm.writeln(cleanText(text));}
+function exitLine(code){programLine('\r\n'+(typeof code==='number'?'Exit code: ':'Terminated: ')+code);}
+function runSummary(context,stats={}){
+  const values=[],time=(name,ms)=>{if(Number.isFinite(ms))values.push(name+' '+ms.toFixed(2)+' ms');};
+  if(context.cached)values.push('Build cached');
+  else time('Build',stats.buildMs??stats.guestBuildMs);
+  time('Run',stats.runMs??stats.guestRunMs);
+  time('Total',performance.now()-context.at);
+  $('run-summary').textContent=values.join(' · ');
+  $('run-summary').hidden=!['program','image'].includes(consoleView);
+}
 
 const shellInput=shellKeys(term);
 scrollback(term);
@@ -374,15 +385,55 @@ for(const [path,text] of Object.entries(import.meta.glob('../examples/*',{query:
 const companions=new Map(Object.entries(import.meta.glob('../examples/stdio/*',{query:'?raw',import:'default',eager:true})).map(([path,text])=>[path.slice(3),encoder.encode(text)]));
 const choices=[...samples.keys()].map(example).sort((a,b)=>a.label.localeCompare(b.label));
 const featured=new Set(['main.c','examples/sum.ts','examples/sum.py','examples/mandelbrot.c']);
+const gallery=$('example-gallery'), search=$('example-search');
+const previews={
+  'mandelbrot.c':new URL('./previews/mandelbrot.png',import.meta.url).href,
+  'sunset.c':new URL('./previews/sunset.png',import.meta.url).href,
+  'sierpinski.c':new URL('./previews/sierpinski.png',import.meta.url).href
+};
+const descriptions={
+  'main.c':'Sum integers from 1 to 100', 'sum.ts':'Sum integers in a loop', 'sum.py':'Sum integers with a function',
+  'mandelbrot.c':'Explore a colorful fractal', 'sunset.c':'Draw a procedural landscape',
+  'sierpinski.c':'Print a fractal using ANSI colors'
+};
 for(const title of ['Featured','Interactive','Graphics','Languages','Micro languages']){
-  const group=document.createElement('optgroup');
-  group.label=title;
+  const section=document.createElement('section'), heading=document.createElement('h3'), grid=document.createElement('div');
+  heading.textContent=title;grid.className='example-grid';section.append(heading,grid);
   for(const item of choices.filter(x=>title==='Featured'?featured.has(x.path):!featured.has(x.path)&&x.group===title)){
-    const hint=item.target.direct?' · Run':item.target.runnable?'':' · Build';
-    group.append(new Option(item.label+' · '+item.name+hint,item.path));
+    const card=document.createElement('button'), preview=document.createElement(previews[item.name]?'img':'pre');
+    card.className='example-card';card.dataset.example=item.path;
+    if(previews[item.name]){preview.src=previews[item.name];preview.alt='';preview.loading='lazy';}
+    else preview.textContent=decoder.decode(samples.get(item.path)).trim().split('\n').slice(0,5).join('\n');
+    const name=document.createElement('strong'),meta=document.createElement('span');
+    name.textContent=item.name;
+    const hint=item.target.direct||item.target.runnable?'Run':'Build';
+    meta.textContent=item.label+' · '+hint;
+    card.append(preview,name,meta);
+    const description=descriptions[item.name]||(item.interactive?'Read input from the terminal':'');
+    if(description){const detail=document.createElement('span');detail.textContent=description;card.append(detail);}
+    card.dataset.search=[item.label,item.name,description,title].join(' ').toLowerCase();
+    card.setAttribute('aria-label',item.label+' · '+item.name);
+    card.onclick=()=>{gallery.close();loadExample(item.path);};
+    grid.append(card);
   }
-  $('examples').append(group);
+  $('example-cards').append(section);
 }
+function filterExamples(){
+  const query=search.value.trim().toLowerCase();
+  let any=false;
+  for(const section of $('example-cards').children){
+    let visible=false;
+    for(const card of section.querySelectorAll('.example-card')){
+      card.hidden=!card.dataset.search.includes(query);
+      visible||=!card.hidden;
+    }
+    section.hidden=!visible;any||=visible;
+  }
+  $('no-examples').hidden=any;
+}
+search.oninput=filterExamples;
+$('examples').onclick=()=>{search.value='';filterExamples();gallery.showModal();gallery.scrollTop=0;};
+$('close-gallery').onclick=()=>gallery.close();
 function loadExample(path){
   if(!samples.has(path))return;
   try{
@@ -411,9 +462,6 @@ function loadExample(path){
     history.replaceState(null,'','#example='+encodeURIComponent(path));
   }catch(error){fileError(error);}
 }
-$('examples').onchange=()=>{
-  const path=$('examples').value;$('examples').value='';loadExample(path);
-};
 function openSharedExample(){
   const path=new URLSearchParams(location.hash.slice(1)).get('example');
   if(path)loadExample(path);
@@ -443,9 +491,13 @@ async function importFiles(list){
     if(!shellWorker)log(`Imported ${entries.size} files`);
   }catch(e){fileError(e);}
 }
-$('url').onclick=async()=>{
-  const value=prompt('HTTPS URL of a source file or ZIP');
-  if(!value)return;
+const urlDialog=$('url-dialog');
+$('url').onclick=()=>{gallery.close();$('url-input').value='';urlDialog.showModal();$('url-input').focus();};
+$('cancel-url').onclick=()=>urlDialog.close();
+$('url-form').onsubmit=async event=>{
+  event.preventDefault();
+  const value=$('url-input').value;
+  urlDialog.close();
   $('url').disabled=true;
   $('file-status').textContent='Downloading…';
   try{
@@ -469,8 +521,22 @@ $('url').onclick=async()=>{
   finally{$('url').disabled=false;}
 };
 function download(name,data,type='application/octet-stream'){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-$('import').onclick=()=>$('file-input').click();$('file-input').onchange=e=>{importFiles([...e.target.files]);e.target.value='';};$('export').onclick=()=>{$('menu').hidePopover();try{download('cfide-project.zip',pack(snapshot()),'application/zip');}catch(e){fileError(e);}};
-$('new-file').onclick=()=>{const name=prompt('Project-relative path','new.c');if(name===null)return;try{if(!validPath(name)||files.has(name))throw Error('Invalid or already existing file path');add([[name,new Uint8Array()]]);}catch(e){fileError(e);}};
+$('file-input').onchange=e=>{if(gallery.open)gallery.close();importFiles([...e.target.files]);e.target.value='';};$('export').onclick=()=>{$('menu').hidePopover();try{download('cfide-project.zip',pack(snapshot()),'application/zip');}catch(e){fileError(e);}};
+const newFileDialog=$('new-file-dialog'),newFilePath=$('new-file-path'),newFileError=$('new-file-error');
+$('new-file').onclick=()=>{
+  gallery.close();newFilePath.value='new.c';newFileError.hidden=true;
+  newFileDialog.showModal();newFilePath.focus();newFilePath.select();
+};
+$('cancel-new-file').onclick=()=>newFileDialog.close();
+newFilePath.oninput=()=>{newFileError.hidden=true;};
+$('new-file-form').onsubmit=event=>{
+  event.preventDefault();
+  const name=newFilePath.value;
+  try{
+    if(!validPath(name)||files.has(name))throw Error('Invalid or already existing file path');
+    add([[name,new Uint8Array()]]);newFileDialog.close();
+  }catch(error){newFileError.textContent=error.message;newFileError.hidden=false;}
+};
 for(const type of ['dragenter','dragover'])$('files').addEventListener(type,e=>{e.preventDefault();$('files').classList.add('dragover');});for(const type of ['dragleave','drop'])$('files').addEventListener(type,e=>{e.preventDefault();$('files').classList.remove('dragover');if(type==='drop')importFiles([...e.dataTransfer.files]);});document.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();});document.addEventListener('drop',e=>{if(!$('files').contains(e.target)&&e.dataTransfer.files.length){e.preventDefault();importFiles([...e.dataTransfer.files]);}});
 // Wasm runs and WAT use the compiler output directly. Only pay for guest
 // disassembly when a view or terminal command actually needs it.
@@ -782,7 +848,8 @@ function controls() {
   $('build').title=direct&&!pkg?'Direct mode runs without emitting a binary':'';
   $('run').disabled=!!job||(!pkg&&!data)||!canRun;
   $('run').title=canRun?'':pkg?'CF Package requires the browser VM or a trusted native bridge':t.os==='native'&&t.runnable?'Native execution requires --allow-native-run':'Cross targets are build-only';
-  $('stop').disabled=!job;
+  $('run').hidden=!!job;
+  $('stop').hidden=$('stop').disabled=!job;
   $('shell').disabled=!vmAvailable;
   $('sync-shell').disabled=!shellSyncReady||syncBusy;
   $('program-eof').hidden=consoleView!=='program'||(!stdin&&!guestInput);
@@ -843,7 +910,7 @@ async function guestBuild(context){
     if(consoleView==='program')programTerm.focus();
   }
   const r=await workerCall(worker,{action:'build',base:vmBase,files:project,path,target,flags,run},context.signal,120000,(t,channel)=>channel==='program'?programTerm.write(t):write(t));
-  if(run&&preset.os==='native')programLine('\r\nGuest exit: '+r.exit);
+  if(run&&preset.os==='native')exitLine(r.exit);
   if(r.guestBuildMs!=null)write('\nGuest build: '+r.guestBuildMs.toFixed(2)+' ms\n');
   return r;
 }
@@ -880,12 +947,12 @@ async function compile(context) {
       if(!response.ok)throw Error(info.error||'Build failed');
       if(info.buildMs!=null)write('\nBuild: '+info.buildMs.toFixed(2)+' ms\n');
       if(run&&info.programOutput)programLog(info.programOutput);
-      if(run&&info.exit!=null)programLine('\r\nProcess exit: '+info.exit);
-      if(preset.direct)return;
+      if(run&&info.exit!=null)exitLine(info.exit);
+      if(preset.direct){context.runStats=info;return;}
       const {binary,...meta}=info;
       r={...meta,bytes:fromBase64(binary)};
     }
-    if(preset.direct)return;
+    if(preset.direct){context.runStats=r;return;}
     if(preset.text)r.text=r.disassembly=decoder.decode(r.bytes);
     if(flags.includes('-g'))r.sources=dwarfLines(r.bytes,path,r.metadata);
   }
@@ -909,7 +976,7 @@ async function build(run=false,automatic=false) {
   if(job||(!buildPath()&&!packageMode()))return;
   stopLsp();$('lsp-check').disabled=true;
   if(!shellWorker&&command){command='';term.write('\r\n');}
-  if(run)programTerm.reset();
+  if(run){programTerm.reset();$('run-summary').textContent='';$('run-summary').hidden=true;}
   if(!automatic){showPanel('output');showConsole(run?'program':'build');}
   const cached=!packageMode()&&run&&resultRevision===revision&&isWasm(result?.bytes)?result:null;
   const controller=job=new AbortController(),version=revision;
@@ -940,18 +1007,19 @@ async function build(run=false,automatic=false) {
         const response=await fetch('./api/build',{method:'POST',headers:{'Content-Type':'application/json','X-CF-Token':backend.token},body:JSON.stringify({package:true,run,files:[...context.project].map(([p,b])=>[p,toBase64(b)])}),signal});
         const info=await response.json();context.output=info.output||'';
         if(!response.ok)throw Error(info.error||'CF Package failed');
-        if(run)programLog(info.programOutput||'');
+        if(run){programLog(info.programOutput||'');if(info.exit!=null)exitLine(info.exit);}
       }else if(vmAvailable){
         const worker=vmWorker();
         if(run)guestInput=worker;
         controls();
         const reply=await workerCall(worker,{action:'package',base:vmBase,files:context.project,run},signal,120000,(t,channel)=>channel==='program'?programTerm.write(t):context.write(t));
-        if(run)programLine('Guest exit: '+reply.exit);
+        if(run)exitLine(reply.exit);
       }else throw Error('CF Package requires the browser VM or a trusted native bridge');
       if(!signal.aborted&&version===revision){resultRevision=revision;result=null;renderAnalysis();}
     }else r=await compile(context);
     if(signal.aborted||version!==revision)return;
     buildError='';if(!cached){diagnostics(context.output);publishDiagnostics(context);}
+    if(run)runSummary(context,r||context.runStats);
     if(r){
       if(cached?.r2Target&&result?.bytes===r.bytes&&!result.r2Target){
         r={...result,frame:r.frame,runMs:r.runMs,setupMs:r.setupMs};
@@ -971,7 +1039,7 @@ $('build').onclick=()=>build();
 $('run').onclick=()=>build(true);
 $('stop').onclick=()=>job?.abort();
 $('clear').onclick=()=>{
-  if(consoleView==='program'){programTerm.clear();return;}
+  if(consoleView==='program'){programTerm.clear();$('run-summary').textContent='';$('run-summary').hidden=true;return;}
   if(consoleView==='build'){$('build-output').textContent='';showBuildDiagnostics([],files);return;}
   term.clear();
   if(!shellWorker&&!job){command='';term.write('\r\x1b[2Kcf> ');}

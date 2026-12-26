@@ -39,15 +39,13 @@
   </div>
   <div class="actions">
     <button id="build">Build</button>
-    <button id="run" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4v16l13-8z"/></svg>Run</button>
-    <button id="stop" disabled>Stop</button>
+    <button id="run" class="primary" aria-label="Run"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4v16l13-8z"/></svg></button>
+    <button id="stop" class="primary" aria-label="Stop" title="Stop" hidden disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" fill="currentColor"/></svg></button>
   </div>
 </header>
 <main>
   <aside id="files">
-    <div class="panel-title">Project <div><button id="new-file" aria-label="New file">+</button> <button class="maximize" data-maximize="files" aria-label="Maximize files" aria-pressed="false">⛶</button></div></div>
-    <div class="file-actions"><button id="import">Import</button><button id="url" title="Import HTTPS file or ZIP">URL</button><input id="file-input" type="file" multiple hidden></div>
-    <select id="examples" aria-label="Open example"><option value="">Examples…</option></select>
+    <div class="panel-title">Project <div><button id="examples" aria-label="Add to project" aria-haspopup="dialog">+</button> <button class="maximize" data-maximize="files" aria-label="Maximize files" aria-pressed="false">⛶</button></div></div>
     <div id="tree" aria-label="Project files"></div>
     <p class="hint" id="file-status" role="status">Drop source files or a ZIP here.</p>
   </aside>
@@ -89,6 +87,7 @@
       <canvas id="screen" aria-label="Program framebuffer" hidden></canvas>
     </div>
     <button id="png" hidden>Save PNG</button>
+    <div id="run-summary" role="status" hidden></div>
     <div id="program-output" hidden aria-label="Program output"></div>
     <div id="build-diagnostics" aria-label="Compiler diagnostics" hidden></div>
     <pre id="build-output" hidden aria-label="Build log"></pre>
@@ -113,6 +112,35 @@
   <button data-view="output"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>Terminal</button>
   <button id="split" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 12h18"/></svg>Split</button>
 </nav>
+<dialog id="new-file-dialog" aria-labelledby="new-file-title">
+  <form id="new-file-form">
+    <h2 id="new-file-title">New file</h2>
+    <label for="new-file-path">Project-relative path</label>
+    <input id="new-file-path" required autocomplete="off" autocapitalize="off" spellcheck="false">
+    <p id="new-file-error" role="alert" hidden></p>
+    <div class="dialog-actions"><button type="button" id="cancel-new-file">Cancel</button><button type="submit" class="primary">Create</button></div>
+  </form>
+</dialog>
+<dialog id="url-dialog" aria-labelledby="url-title">
+  <form id="url-form">
+    <h2 id="url-title">Import from URL</h2>
+    <label for="url-input">HTTPS URL of a source file or ZIP</label>
+    <input id="url-input" type="url" required placeholder="https://…" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="dialog-actions"><button type="button" id="cancel-url">Cancel</button><button type="submit" class="primary">Import</button></div>
+  </form>
+</dialog>
+<dialog id="example-gallery" aria-labelledby="gallery-title">
+  <div class="gallery-header"><h2 id="gallery-title">Add to project</h2><button id="close-gallery" autofocus>Close</button></div>
+  <div class="gallery-actions">
+    <button id="new-file">New file</button>
+    <label id="import">Import files / ZIP<input id="file-input" type="file" multiple aria-label="Import files or ZIP"></label>
+    <button id="url">Import URL</button>
+  </div>
+  <h3 class="example-heading">Examples</h3>
+  <input id="example-search" type="search" placeholder="Search examples or languages" aria-label="Search examples">
+  <div id="example-cards"></div>
+  <p id="no-examples" hidden role="status">No matching examples.</p>
+</dialog>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

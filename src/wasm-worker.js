@@ -115,7 +115,9 @@ const handle = async ({data:{action,bytes,preferred}}) => {
     const entry=instance.exports[name];
     try { result = interactive?await WebAssembly.promising(entry)():entry(); } catch (e) { if(exit===undefined) throw e; result=exit; }
     finishOutput();
-    self.postMessage({text:`${name}() → ${String(result)}`, runMs:performance.now()-start,setupMs:start-setup,frame},frame?[frame.pixels.buffer]:[]);
+    const text=exit!==undefined||name==='main'&&result!==undefined?'Exit code: '+String(result):
+      result===undefined?(name==='_start'?'Exit code: 0':'Program finished'):'Return value: '+String(result);
+    self.postMessage({text, runMs:performance.now()-start,setupMs:start-setup,frame},frame?[frame.pixels.buffer]:[]);
   } catch(e) { finishOutput();self.postMessage({error:String(e.message||e)}); } finally {self.onmessage=handle;}
 };
 self.onmessage=handle;

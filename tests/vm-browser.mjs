@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {openExample} from './layout-browser.mjs';
 import {unzipSync} from 'fflate';
 import {chromium} from 'playwright';
 import {createServer} from 'node:http';
@@ -110,9 +111,9 @@ try {
   assert.ok(await page.isVisible('#output #terminal'));
   await page.getByRole('button',{name:'examples/sum.ts',exact:true}).click();await run(/Sum = 5050/);
   await page.getByRole('button',{name:'examples/sum.py',exact:true}).click();await run(/Sum = 5050/);
-  await page.selectOption('#examples','examples/factorial.pl');
+  await openExample(page,'examples/factorial.pl');
   await run(/720/);
-  await page.getByRole('button',{name:'main.c',exact:true}).first().click();await run(/Guest exit: 0/,'native');
+  await page.getByRole('button',{name:'main.c',exact:true}).first().click();await run(/Exit code: 0/,'native');
   assert.match(await pane('code'),/\b(ret|addi)\b/);
   await checkMappedInstruction();
   assert.match(await pane('pseudo'),/main|entry0/);
@@ -213,8 +214,8 @@ try {
   await page.keyboard.type('Pancake');await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.querySelector('#program-output').innerText.includes('Hello Pancake'));
   await page.waitForFunction(()=>!document.querySelector('#run').disabled);
-  assert.ok(await page.locator('#examples option').count()>=43);
-  await page.selectOption('#examples','examples/list.vm.wren');
+  assert.ok(await page.locator('#example-gallery [data-example]').count()>=43);
+  await openExample(page,'examples/list.vm.wren');
   assert.equal(await page.inputValue('#format'),'Wren VM');
   assert.ok(await page.isDisabled('#build'));
   await page.click('#run');
@@ -223,7 +224,7 @@ try {
   assert.equal(await page.locator('#build-status').getAttribute('data-stale'),'true');
   for(const [name,expected] of [['triangle.v',/78/],['shared.native.wren',/42/],
       ['savings.dyn',/146\.410/],['scale.micro.py',/44/]]){
-    await page.selectOption('#examples','examples/'+name);
+    await openExample(page,'examples/'+name);
     await page.waitForFunction(path=>document.querySelector('#path').textContent===path,'examples/'+name);
     await run(expected,null);
   }
@@ -234,10 +235,10 @@ try {
   await page.click('#build');
   await page.waitForFunction(()=>document.querySelector('#build-status').textContent==='Up to date',null,{timeout:120000});
   assert.match(await pane('code'),/module scale /);
-  await page.selectOption('#examples','examples/sunset.c');
+  await openExample(page,'examples/sunset.c');
   await page.click('#run');
   await page.waitForFunction(()=>!document.querySelector('#run').disabled);
-  await page.selectOption('#examples','examples/mandelbrot.c');
+  await openExample(page,'examples/mandelbrot.c');
   await page.click('#run');
   await page.waitForFunction(()=>!document.querySelector('#run').disabled);
   await page.locator('#screen').waitFor({timeout:60000});
