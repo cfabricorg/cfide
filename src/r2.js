@@ -7,11 +7,12 @@ const images = {
   msx2:['z80',16,{dsk:26*512}], saturn:['sh',32,{ss:0x1000,iso:0x1000}]
 };
 const marker='__CFIDE_SECTION__',opsMarker='__CFIDE_OPS__';
-export function r2Args({os,arch,format,name}) {
+export function r2Args({os,arch,format,name,mainOnly=false}) {
   const args=['-N','-q','-e','scr.color=0','-e','log.level=0'];
   const ext=name.split('.').at(-1);
   const raw=format==='Raw image'||format==='COM'||(os==='retro'&&!['rom','nes'].includes(ext));
-  let setup='aa;s section.0..__text;s section..text;s entry0;s sym.run;s sym._main;s sym.main;s main';
+  // Large embedded runtimes can exhaust the inspector budget before reaching main.
+  let setup=(mainOnly?'':'aa;')+'s section.0..__text;s section..text;s entry0;s sym.run;s sym._main;s sym.main;s main';
   if(raw&&images[arch]){
     const [cpu,bits,offsets]=images[arch];
     args.push('-n','-a',cpu,'-b',String(bits));

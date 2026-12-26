@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+if [ "$#" -lt 3 ] || [ "$1" != -o ]; then
+  echo "usage: $0 -o program main.lua [module.lua ...]" >&2
+  exit 2
+fi
+case $2 in
+  /*) out=$2 ;;
+  *) out=$PWD/$2 ;;
+esac
+shift 2
+src=$(cd "$(dirname "$0")" && pwd)
+if ! command -v luajit >/dev/null || ! pkg-config --exists luajit; then
+  echo "Install LuaJIT 2.1 and pkg-config to build native Lua programs" >&2
+  exit 78
+fi
+lib=$(pkg-config --variable=libdir luajit)/libluajit-5.1.a
+inc=$(pkg-config --variable=includedir luajit)
+if [ ! -f "$lib" ]; then
+  echo "Missing static LuaJIT library: $lib" >&2
+  exit 78
+fi
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/cfide-lua.XXXXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+luajit -E "$src/compile.lua" "$tmp" "$@"
+(
+  cd "$tmp"
+  case $(uname -s) in
+    Darwin) export_symbols=-Wl,-export_dynamic ;;
+    *) export_symbols=-rdynamic ;;
+  esac
+  "${CC:-cc}" -I"$inc" -I. "$src/main.c" "$lib" "$export_symbols" -lm -ldl -o "$out"
+)

@@ -1,3 +1,4 @@
+import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
 import {mkdtemp, mkdir, writeFile, readFile, rm, stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -7,6 +8,7 @@ import {validate,isSource} from '../src/project.js';
 import {compilerDiagnostics} from '../src/diagnostics.js';
 import {resolveBuild,checkArtifact} from '../src/targets.js';
 import {r2Args,parseR2} from '../src/r2.js';
+const luaCompiler=fileURLToPath(new URL('../src/frontend/lua/luac-native',import.meta.url));
 const OUTPUT_LIMIT=1024*1024;
 export function processRun(exe,args,{cwd,signal,timeout=30000,allowPartial=false}={}) {
   return new Promise((resolve,reject)=>{
@@ -52,7 +54,7 @@ export async function buildProject(request,{cf='cfabric',r2='r2',allowNativeRun=
       return run?{programOutput:r.output,exit:r.code}:{output:r.output};
     }finally{await rm(workspace,{recursive:true,force:true});}
   }
-  const {os,arch,format,name:filename,args,text,direct}=resolveBuild(request);
+  const {os,arch,format,name:filename,args,flags,text,direct}=resolveBuild(request);
   const files=decodeProject(request.files);
   if(!files.has(path)||!isSource(path))throw Error('Select a supported source file');
   if(arch==='n64'&&!files.has('ipl3.z64'))throw Error('N64 requires ipl3.z64 in the project root');
@@ -69,7 +71,18 @@ export async function buildProject(request,{cf='cfabric',r2='r2',allowNativeRun=
     }
     const name=os==='native'&&format==='Executable'&&process.platform==='win32'?'program.exe':filename;
     const out=join(dir,name);
-    const compilation=await processRun(cf,[...args,'-I',workspace,'-o',out,source],{cwd:workspace,signal});
+    let compilation;
+    if(os==='native'&&format==='Executable'&&/\.lua$/i.test(path)&&!flags.length&&process.platform!=='win32'){
+      const modules=[...files.keys()].filter(p=>p!==path&&p.endsWith('.lua'));
+      compilation=await processRun(luaCompiler,['-o',out,path,...modules],{cwd:workspace,signal});
+    }
+    // The launcher reserves EX_CONFIG for unavailable LuaJIT dependencies.
+    const lua=compilation && compilation.code!==78;
+    if(!lua){
+      const warning=compilation?.output||'';
+      compilation=await processRun(cf,[...args,'-I',workspace,'-o',out,source],{cwd:workspace,signal});
+      if(warning)compilation.output=warning+'Using CFabric MicroLua instead.\n'+compilation.output;
+    }
     const diagnostics=compilerDiagnostics(compilation.output,files,workspace);
     if(compilation.code!==0)throw Object.assign(Error('Compilation failed'),{output:compilation.output,diagnostics});
     const {size}=await stat(out);
@@ -78,11 +91,11 @@ export async function buildProject(request,{cf='cfabric',r2='r2',allowNativeRun=
     const bytes=await readFile(out);
     checkArtifact({arch,name},bytes);
     const binary=bytes.toString('base64');
-    const mode=os==='wasm'?'Native compiler → Wasm':os==='native'?'Native compiler / host':arch+' · '+os+' · '+format;
+    const mode=lua?'LuaJIT / host':os==='wasm'?'Native compiler → Wasm':os==='native'?'Native compiler / host':arch+' · '+os+' · '+format;
     const result={name,binary,mode,buildMs:compilation.ms,output:compilation.output,diagnostics};
     if(!text){
       try {
-        const analysis=await processRun(r2,[...r2Args({os,arch,format,name}),out],{cwd:workspace,signal,timeout:10000,allowPartial:true});
+        const analysis=await processRun(r2,[...r2Args({os,arch,format,name,mainOnly:lua}),out],{cwd:workspace,signal,timeout:10000,allowPartial:true});
         if(analysis.code===0||analysis.partial&&analysis.output.includes('\n__CFIDE_OPS__\n'))Object.assign(result,parseR2(analysis.output));
       } catch(e){if(signal?.aborted)throw e;}
       if(os!=='wasm'&&!result.disassembly)try{
