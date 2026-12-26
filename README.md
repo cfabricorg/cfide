@@ -6,4 +6,19 @@ Write, compile and run code in your browser with [CFabric](https://github.com/cf
 
 The first build downloads about 17 MB. Compilation happens locally. Projects stay in this browser, so use **cf → Export project ZIP** for backups.
 
+## Find and refactor
+
+Press **Cmd+F** (Ctrl+F on Linux and Windows) in the editor for file search, project search and actions on the symbol at the cursor. Add **Shift** to search the project directly. Enable **Vi mode** in the **cf** menu to use these commands.
+
+| Action | Shortcut | Vi |
+| --- | --- | --- |
+| Find in file | Cmd+F | `/pattern` or `:find text` |
+| Find in project | Cmd+Shift+F | `:grep text` |
+| Go to definition | F12 | `gd` or `:definition` |
+| Find references | Shift+F12 | `gr`, `:refs` or `:xrefs` |
+| Preview rename | F2 | `:rename newName` |
+| Diagnostics and outline | Cmd+F → Analyze | `:analyze` |
+
+Rename changes only the references in the preview. CFLSP resolves symbols in the active compilation unit. When it has no locations, the editor can resolve simple variable bindings in the current file.
+
 [Run locally or build from source](doc/build.md) · [Releases](https://github.com/cfabricorg/cfide/releases) · [MIT license](LICENSE)

@@ -5,6 +5,8 @@ import {HighlightStyle, syntaxHighlighting} from '@codemirror/language';
 import {tags} from '@lezer/highlight';
 import {Decoration,keymap} from '@codemirror/view';
 import {invertedEffects,isolateHistory} from '@codemirror/commands';
+import {searchPanelOpen} from '@codemirror/search';
+import {editorSearch} from './editor-search.js';
 import {mode,assistance} from './symbols.js';
 import {localReferences,symbolAt} from './references.js';
 import {showReferences} from './symbol-dialog.js';
@@ -284,7 +286,7 @@ function scheduleLsp(){
 const relatedFiles=StateEffect.define();
 const relatedHistory=invertedEffects.of(tr=>tr.effects.filter(e=>e.is(relatedFiles)).map(e=>
   relatedFiles.of(e.value.map(({file,before,after})=>({file,before:after,after:before})))));
-async function analyzeLsp(method,offset=editor.state.selection.main.head){
+async function analyzeLsp(method,offset=editor.state.selection.main.head,newName){
   const canAnalyze=lspLanguage(active||'')&&(backend||vmAvailable);
   if(job||!active||(!method&&!canAnalyze))return;
   stopLsp();
@@ -327,7 +329,7 @@ async function analyzeLsp(method,offset=editor.state.selection.main.head){
     if(method&&!locations.length){$('lsp-status').textContent='CFLSP: no resolved '+(method==='definition'?'definition':'references');return;}
     if((method==='references'||method==='rename')&&symbol){
       $('lsp-status').textContent=local?'Current file':'CFLSP';
-      showReferences({rename:method==='rename',files:project,path,doc:state.doc,symbol,info,local,current,navigate:navigateLsp,
+      showReferences({rename:method==='rename',files:project,path,doc:state.doc,symbol,info,local,current,navigate:navigateLsp,newName,
         apply:({changes,others})=>editor.dispatch({changes,effects:relatedFiles.of(others),annotations:isolateHistory.of('full')})});
       return;
     }
@@ -339,6 +341,7 @@ async function analyzeLsp(method,offset=editor.state.selection.main.head){
   finally{if(lspTask===task){lspTask=null;$('lsp-check').disabled=!!job||!canAnalyze;live.wake();}}
 }
 $('lsp-check').onclick=()=>analyzeLsp();
+const find=editorSearch(editor,snapshot,navigateLsp,analyzeLsp);
 function selectFile(path){
   if(path!==active)open(path);
   if(document.body.dataset.view==='files'||document.querySelector('main').dataset.maximized==='files')showPanel('work');
@@ -355,6 +358,7 @@ function open(path,changed=false,keepEntry=false){
   if(changed||before!==buildPath()||isWasm(data))invalidate();
   if(!tabs.includes(path))tabs.push(path);
   const text=isText(path,data);
+  $('find-actions').hidden=true;
   $('path').textContent=path;
   $('editor').hidden=!text;
   $('binary-preview').hidden=text;
@@ -365,6 +369,10 @@ function open(path,changed=false,keepEntry=false){
         {key:'F2',run:()=>{analyzeLsp('rename');return true;}}]),
       EditorView.contentAttributes.of({autocorrect:'off',autocapitalize:'off'}),
       EditorView.updateListener.of(u=>{
+        if(searchPanelOpen(u.startState)!==searchPanelOpen(u.state)){
+          $('find-actions').hidden=!searchPanelOpen(u.state);
+          $('find-analyze').disabled=!lspLanguage(path)||(!backend&&!vmAvailable)||!!job;
+        }
         if(!u.docChanged)return;
         for(const tr of u.transactions)for(const e of tr.effects)if(e.is(relatedFiles)){
           for(const {file,before,after} of e.value)if(files.get(file)===before)files.set(file,after);
@@ -391,7 +399,7 @@ function close(path){
     active=null;
     stopLsp();scheduleLsp();
     invalidate();
-    $('editor').hidden=$('binary-preview').hidden=true;
+    $('editor').hidden=$('binary-preview').hidden=$('find-actions').hidden=true;
     $('path').textContent='No file open';
   }
   renderTabs();renderTree();scheduleSave();

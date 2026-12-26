@@ -28,7 +28,15 @@ try{
     await page.mouse.click(...point,{button});
   }
   await clickWord('sum');
-  await press('Shift+F12');
+  await press('Meta+f');
+  await page.waitForSelector('#find-actions');
+  await page.fill('.cm-search input[name=search]','sum');
+  await page.click('#find-project');
+  assert.equal(await page.inputValue('#project-query'),'sum');
+  assert.match(await page.innerText('#project-matches'),/examples\/sum\.ts/);
+  await page.keyboard.press('Escape');
+  await clickWord('sum');await press('Meta+f');
+  await page.click('[data-symbol=references]');
   await page.waitForSelector('#symbol-locations button');
   assert.equal(await page.locator('#symbol-locations button').count(),3);
   await page.locator('#symbol-locations button').last().click();
@@ -55,6 +63,26 @@ try{
   await clickWord('timesThree');await press('F12');
   await page.waitForFunction(()=>document.querySelector('#path').textContent==='defs.h');
   assert.match(await editor.innerText(),/static int timesThree/);
+
+  await page.click('.brand');await page.check('#vi');await press('Escape');
+  async function ex(command){
+    await editor.focus();await page.keyboard.type(':'+command);await press('Enter');
+  }
+  await clickWord('timesThree');await ex('refs');
+  await page.waitForSelector('#symbol-locations button');await press('Escape');
+  await ex('grep timesThree');
+  await page.waitForSelector('#project-matches button');
+  assert.equal(await page.locator('#project-matches button').count(),2);
+  await page.locator('#project-matches button').filter({hasText:'calls.c'}).click();
+  await clickWord('timesThree');await ex('rename triple');
+  await page.waitForSelector('#symbol-name');
+  assert.equal(await page.inputValue('#symbol-name'),'triple');
+  await press('Escape');
+  await clickWord('timesThree');await page.keyboard.type('gd');
+  await page.waitForFunction(()=>document.querySelector('#path').textContent==='defs.h');
+  await ex('find return');
+  await page.waitForSelector('.cm-search input[name=search]');
+  assert.equal(await page.inputValue('.cm-search input[name=search]'),'return');
   assert.deepEqual(errors,[]);
   console.log('Editor: local references, rename, multi-file undo and CFLSP navigation');
 }finally{

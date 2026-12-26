@@ -9,12 +9,24 @@ dialog.onclose=()=>{
 };
 input.oninput=()=>{error.hidden=true;};
 
-export function showReferences({rename,files,path,doc,symbol,info,local,current,navigate,apply}){
+export function locationRow(file,line,number,column,length,onClick){
+  const row=document.createElement(onClick?'button':'div');
+  if(onClick){row.type='button';row.onclick=onClick;}
+  const label=document.createElement('span'),code=document.createElement('code'),match=document.createElement('mark');
+  label.textContent=file+':'+number+':'+(column+1);
+  const left=Math.max(0,column-36),end=column+length;
+  match.textContent=line.slice(column,end);
+  code.append((left?'…':'')+line.slice(left,column).trimStart(),match,line.slice(end,end+80));
+  row.append(label,code);
+  return row;
+}
+
+export function showReferences({rename,files,path,doc,symbol,info,local,current,navigate,apply,newName}){
   const groups=referenceEdits(files,path,doc,symbol,info.references);
   $('symbol-title').textContent=(rename?'Rename ':'References to ')+symbol.name;
   input.hidden=$('rename-symbol').hidden=!rename;
   input.disabled=!rename;
-  input.value=symbol.name;
+  input.value=newName||symbol.name;
   error.hidden=true;
   $('cancel-symbol').textContent=rename?'Cancel':'Close';
   list.replaceChildren();
@@ -24,18 +36,9 @@ export function showReferences({rename,files,path,doc,symbol,info,local,current,
     for(const {line,location} of edits.values()){
       // Bound the preview, not the set of checked edits.
       if(list.childElementCount>=250)break;
-      const {start,end}=location.range;
-      const row=document.createElement(rename?'div':'button');
-      if(!rename){
-        row.type='button';
-        row.onclick=()=>{dialog.close();if(current())navigate(location);};
-      }
-      const label=document.createElement('span'),code=document.createElement('code'),match=document.createElement('mark');
-      label.textContent=file+':'+(start.line+1)+':'+(start.character+1);
-      const left=Math.max(0,start.character-36);
-      match.textContent=symbol.name;
-      code.append((left?'…':'')+line.slice(left,start.character).trimStart(),match,line.slice(end.character,end.character+80));
-      row.append(label,code);list.append(row);
+      const {start}=location.range;
+      list.append(locationRow(file,line,start.line+1,start.character,symbol.name.length,
+        rename?null:()=>{dialog.close();if(current())navigate(location);}));
     }
   }
   $('symbol-summary').textContent=(local?'Current file':'CFLSP')+' · '+count+' reference'+(count===1?'':'s')+
