@@ -6,6 +6,7 @@ import {tags} from '@lezer/highlight';
 import {Decoration,keymap} from '@codemirror/view';
 import {invertedEffects,isolateHistory} from '@codemirror/commands';
 import {searchPanelOpen} from '@codemirror/search';
+import {breakpoints} from './breakpoints.js';
 import {editorSearch} from './editor-search.js';
 import {workspaceMenu} from './workspace-menu.js';
 import {mode,assistance} from './symbols.js';
@@ -44,6 +45,7 @@ if(macHost){
   });
   for(const el of elements)layout.observe(el);
 }
+const markers=new Map();
 let files=defaultFiles(), tabs=['main.c'], active='main.c', db, result, pane='code', job, backend, vmAvailable=false, shellWorker, timer, command='';
 const selection=compilerControls(()=>isWasm(files.get(active))?controls():invalidate());
 let inspection,r2Result,dirty=false,lspTask,lspTimer,entry='main.c',revision=0,resultRevision=-1,ready=false,buildError='',manualRun=false;
@@ -190,7 +192,7 @@ async function flushSave(){
   if(!timer)return;
   clearTimeout(timer);timer=null;
   try{
-    await save(db,{files:validate(snapshot()),tabs,active});
+    await save(db,{files:validate(snapshot()),tabs,active,markers});
     if(!timer)$('saved').textContent='Saved locally';
   }catch(e){$('saved').textContent='Not saved: '+e.message;}
 }
@@ -354,7 +356,7 @@ function selectFile(path){
   if(path!==active)open(path);
   if(document.body.dataset.view==='files'||document.querySelector('main').dataset.maximized==='files')showPanel('work');
 }
-function renderTree(){const root=$('tree');root.replaceChildren();let folders=[];for(const path of [...files.keys()].sort()){const parts=path.split('/'),dirs=parts.slice(0,-1);let i=0;while(i<dirs.length&&dirs[i]===folders[i])i++;for(;i<dirs.length;i++){const f=document.createElement('div');f.className='folder';f.style.paddingLeft=(i*12+6)+'px';f.textContent='▾ '+dirs[i];root.append(f);}folders=dirs;const row=document.createElement('div');row.className='file-row'+(path===active?' active':'');row.style.paddingLeft=dirs.length*12+'px';row.append(button(parts.at(-1),()=>selectFile(path),path),button('×',()=>{if(confirm('Delete '+path+'?')){files.delete(path);invalidate();close(path);}},'Delete '+path));root.append(row);}}
+function renderTree(){const root=$('tree');root.replaceChildren();let folders=[];for(const path of [...files.keys()].sort()){const parts=path.split('/'),dirs=parts.slice(0,-1);let i=0;while(i<dirs.length&&dirs[i]===folders[i])i++;for(;i<dirs.length;i++){const f=document.createElement('div');f.className='folder';f.style.paddingLeft=(i*12+6)+'px';f.textContent='▾ '+dirs[i];root.append(f);}folders=dirs;const row=document.createElement('div');row.className='file-row'+(path===active?' active':'');row.style.paddingLeft=dirs.length*12+'px';row.append(button(parts.at(-1),()=>selectFile(path),path),button('×',()=>{if(confirm('Delete '+path+'?')){files.delete(path);markers.delete(path);invalidate();close(path);}},'Delete '+path));root.append(row);}}
 function renderTabs(){const root=$('tabs');root.replaceChildren();for(const path of tabs){const item=document.createElement('div');item.className='tab'+(active===path?' selected':'');item.append(button(path.split('/').at(-1),()=>selectFile(path),path),button('×',()=>close(path),'Close '+path));root.append(item);}}
 function open(path,changed=false,keepEntry=false){
   const before=buildPath();
@@ -372,7 +374,7 @@ function open(path,changed=false,keepEntry=false){
   $('binary-preview').hidden=text;
   if(text){
     editor.setState(EditorState.create({doc:decoder.decode(data),extensions:[
-      keys.of(vi.checked?viKeys:[]),basicSetup,sourceHighlight,editorColors.of(editorStyle()),mode(path),assistance(),lintGutter(),
+      keys.of(vi.checked?viKeys:[]),breakpoints(path,markers,scheduleSave),basicSetup,sourceHighlight,editorColors.of(editorStyle()),mode(path),assistance(),lintGutter(),
       relatedHistory,keymap.of([{key:'F12',run:()=>{analyzeLsp('definition');return true;}},{key:'Shift-F12',run:()=>{analyzeLsp('references');return true;}},
         {key:'F2',run:()=>{analyzeLsp('rename');return true;}}]),
       EditorView.contentAttributes.of({autocorrect:'off',autocapitalize:'off'}),
@@ -419,6 +421,7 @@ function close(path){
 function add(entries){
   if(!entries.length)return;
   files=validate(new Map([...snapshot(),...entries]));
+  for(const [path] of entries)markers.delete(path);
   $('file-status').textContent='';
   open(entries[0][0],true);
   showPanel('work');
@@ -1167,6 +1170,7 @@ $('sync-shell').onclick=async()=>{
     shellBase=new Map(merged);
     if(!sameProject(local,merged)){
       const previous=active;
+      for(const path of markers.keys())if(!merged.has(path)||!sameBytes(local.get(path),merged.get(path)))markers.delete(path);
       files=merged;tabs=tabs.filter(p=>files.has(p));
       if(previous&&files.has(previous)&&!sameBytes(local.get(previous),files.get(previous)))open(previous,true);
       else if(previous&&!files.has(previous)){
@@ -1226,6 +1230,7 @@ try{
   db=await database();const saved=await restore(db);
   if(saved){
     files=validate(saved.files);tabs=saved.tabs.filter(p=>files.has(p));
+    for(const [path,lines] of saved.markers||[])if(files.has(path)&&lines instanceof Set)markers.set(path,lines);
     active=files.has(saved.active)?saved.active:tabs.at(-1);
   }
 }catch(e){db=null;log('Local storage unavailable: '+e.message);}

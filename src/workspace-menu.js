@@ -1,6 +1,7 @@
 import {selectAll,toggleComment,undo,undoDepth,redo,redoDepth} from '@codemirror/commands';
 import {symbolAt} from './references.js';
 import {contextMenu} from './context-menu.js';
+import {toggleBreakpoint} from './breakpoints.js';
 
 const $=id=>document.getElementById(id);
 const mod=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl+';
@@ -109,6 +110,7 @@ export function workspaceMenu({editor,find,analyze,term,programTerm,clearConsole
       add('Find in file',command(()=>find.file()),mod+'F');
       add('Find in project',command(()=>find.project()),shiftMod+'F');
       control($('lsp-check'),'Analyze');
+      add('Toggle breakpoint',command(view=>toggleBreakpoint(view,pos??sel.head)),'F9');
       group();
       add('Undo',command(undo),mod+'Z',!undoDepth(state));
       add('Redo',command(redo),shiftMod+'Z',!redoDepth(state));

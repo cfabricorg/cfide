@@ -212,6 +212,10 @@ header{--menu-y:52px}
 .hex-row{display:inline-block}
 .hex-offset{color:var(--muted);background:transparent;border:0;padding:0;min-height:0;font:inherit}
 .hex-offset:hover,.hex-offset:focus-visible{color:var(--accent);text-decoration:underline}
+#editor .cm-breakpoints{cursor:pointer;width:16px}
+.cm-breakpoints .breakpoint{display:inline-block;width:10px;height:10px;margin:0 3px;border-radius:50%}
+.cm-breakpoints .cm-gutterElement:hover .breakpoint{background:#ff716866}
+.cm-breakpoints .breakpoint.marked,.cm-breakpoints .cm-gutterElement:hover .marked{background:#ff7168}
 #editor .cm-source-line{background:color-mix(in srgb,var(--accent) 21%,transparent);box-shadow:inset 3px 0 var(--accent)}
 .hex-header{color:#ffd47c}
 .hex-code{color:#9fe9a6}
