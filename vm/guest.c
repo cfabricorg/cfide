@@ -167,12 +167,22 @@ int main(int argc,char **argv){
         close(disk);
         return 0;
     }
-    if(memcmp(header,"CFQ2",4)){finish(1,0,0,0,0);return 1;}
+    int inspect=!memcmp(header,"CFA1",4);
+    if(!inspect&&memcmp(header,"CFQ2",4)){finish(1,0,0,0,0);return 1;}
     unsigned mask=get32(4),run_native=get32(8),count=get32(12),path_len=get32(16);
     const struct preset *target=NULL;
     header[HDR-1]=0;
     for(size_t i=0;i<sizeof presets/sizeof *presets;i++)
         if(!strcmp(presets[i].id,(char *)header+20)){target=&presets[i];break;}
+    // A separate inspector guest receives the exact Wasm bytes from the
+    // build. Leave them in the exchange disk and append the usual transcript.
+    int wasm=target&&!strncmp(target->id,"wasm/",5);
+    if(inspect){
+        uint32_t size=get32(4);
+        if(!wasm||!size||size>LIMIT||copy_file(target->out,size))goto invalid;
+        analysis_size=analyze(target);
+        finish(0,size,0,0,0);return 0;
+    }
     if(!target||(mask&~target->mask)||(run_native&&!target->native)||(!run_native&&!target->out)||!count||count>FILES||!path_len||path_len>240){finish(1,0,0,0,0);return 1;}
     char path[241],dir[]="/tmp/cfide-XXXXXX";if(read_exact(path,path_len)||!mkdtemp(dir)||chdir(dir)){finish(1,0,0,0,0);return 1;}path[path_len]=0;
     if(strlen(path)!=path_len||!safe_path(path)){finish(1,0,0,0,0);return 1;}
@@ -196,7 +206,7 @@ int main(int argc,char **argv){
     int fd=open(target->out,O_RDONLY);struct stat st;
     if(fd<0||fstat(fd,&st)||st.st_size<=0||st.st_size>LIMIT){if(fd>=0)close(fd);goto invalid;}
     offset=HDR;ssize_t n;while((n=read(fd,buf,sizeof buf))>0){if(pwrite(disk,buf,n,offset)!=n){close(fd);goto invalid;}offset+=(uint32_t)n;}close(fd);if(n<0)goto invalid;
-    analysis_size=analyze(target);
+    if(!wasm)analysis_size=analyze(target);
     rc=0;if(run_native){program_start();char *app[]={target->out,NULL};start=now();rc=run(app);runtime=now()-start;}
     finish(0,(uint32_t)st.st_size,compile,runtime,rc);return 0;
 invalid: finish(1,0,0,0,0);return 1;

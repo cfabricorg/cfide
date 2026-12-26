@@ -38,7 +38,7 @@ test('debounce, serialize builds and ignore a superseded success or failure',asy
   enabled=true;live.wake();await sleep(30);
   assert.equal(requests.length,5);
   live.cancel();requests[4].resolve('discarded');
-  await live.drain();
+  assert.equal(await live.drain(),'discarded');
   assert.deepEqual(results,['new']);
   assert.equal(live.pending,false);
 });

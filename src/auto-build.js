@@ -16,6 +16,7 @@ export function autoBuild({canStart,build,complete,failed,changed=()=>{},delay=2
     pending=null;
     running=Promise.resolve().then(()=>build(task.at)).then(value=>{
       if(task.version===version&&canStart())complete(value);
+      return value; // A manual Run can claim this build after cancelling publication.
     },error=>{
       if(task.version===version&&canStart())failed(error);
     }).finally(()=>{running=null;wake();});

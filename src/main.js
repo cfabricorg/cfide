@@ -43,7 +43,7 @@ function setting(id,fallback,apply){
   return el;
 }
 for(let n=9;n<=22;n++)$('font-size').append(new Option(n+' px',n));
-const ram=setting('vm-ram',384,()=>{if(!live.running)stopLiveGuest();});
+const ram=setting('vm-ram',384,()=>{if(!live.running&&!job)stopLiveGuest();});
 const delay=setting('build-delay',2000,()=>live.wake());
 const accent=setting('accent','blue',()=>document.documentElement.dataset.accent=accent.value);
 document.documentElement.dataset.accent=accent.value;
@@ -190,7 +190,7 @@ const keys=new Compartment();
 const vi=setting('vi',false,()=>editor.dispatch({effects:keys.reconfigure(vi.checked?vim():[])}));
 const auto=setting('auto-build',true,()=>{
   if(auto.checked){liveUnavailable=false;if(resultRevision!==revision||buildError)live.request();}
-  else{live.cancel();stopLiveGuest();if(automaticRun)job?.abort();}
+  else{live.cancel();if(!job||automaticRun)stopLiveGuest();if(automaticRun)job?.abort();}
   controls();
 });
 let automaticRun=false;
@@ -429,7 +429,32 @@ function download(name,data,type='application/octet-stream'){const url=URL.creat
 $('import').onclick=()=>$('file-input').click();$('file-input').onchange=e=>{importFiles([...e.target.files]);e.target.value='';};$('export').onclick=()=>{$('menu').hidePopover();try{download('cfide-project.zip',pack(snapshot()),'application/zip');}catch(e){fileError(e);}};
 $('new-file').onclick=()=>{const name=prompt('Project-relative path','new.c');if(name===null)return;try{if(!validPath(name)||files.has(name))throw Error('Invalid or already existing file path');add([[name,new Uint8Array()]]);}catch(e){fileError(e);}};
 for(const type of ['dragenter','dragover'])$('files').addEventListener(type,e=>{e.preventDefault();$('files').classList.add('dragover');});for(const type of ['dragleave','drop'])$('files').addEventListener(type,e=>{e.preventDefault();$('files').classList.remove('dragover');if(type==='drop')importFiles([...e.dataTransfer.files]);});document.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();});document.addEventListener('drop',e=>{if(!$('files').contains(e.target)&&e.dataTransfer.files.length){e.preventDefault();importFiles([...e.dataTransfer.files]);}});
+// Wasm runs and WAT use the compiler output directly. Only pay for guest
+// disassembly when a view or terminal command actually needs it.
+let analyzing;
+async function analyzeWasm(r){
+  if(!r.r2Target)return;
+  if(analyzing?.bytes===r.bytes)return analyzing.done;
+  analyzing?.controller.abort();
+  const controller=new AbortController();
+  const task=analyzing={bytes:r.bytes,controller};
+  task.done=workerCall(vmWorker(),{action:'inspect',base:vmBase,target:r.r2Target,
+    files:new Map(),artifact:r.bytes},controller.signal,120000)
+    .then(({analysis})=>analysis,e=>({analysisError:e.message}))
+    .then(analysis=>{
+      if(analyzing!==task)return;
+      analyzing=null;
+      if(result?.bytes!==r.bytes)return;
+      // A cached Run can replace the result while keeping the same bytes.
+      result={...result,...analysis,r2Target:null};
+      renderAnalysis();
+    });
+  return task.done;
+}
 function setResult(value){
+  if(analyzing&&analyzing.bytes!==value?.bytes){
+    analyzing.controller.abort();analyzing=null;
+  }
   result=value;
   if(value)resultRevision=revision;
   updateBuildStatus();
@@ -481,10 +506,11 @@ function renderAnalysis(){
   for(const b of panes){
     if(b.dataset.pane==='r2')b.hidden=!vmAvailable||!r?.bytes||!!r.text;
     if(b.dataset.pane==='code')b.textContent=r?.wat?'WAT':r?.tool==='r2'?'ASM':'Generated';
-    if(b.dataset.pane==='asm')b.hidden=!(r?.wat&&r.disassembly);
+    if(b.dataset.pane==='asm')b.hidden=!(r?.wat&&(r.disassembly||r.r2Target||r.analysisError));
     if(b.hidden&&b.dataset.pane===pane)pane='code';
   }
   for(const b of panes)b.classList.toggle('selected',b.dataset.pane===pane);
+  if(r?.r2Target&&(['asm','pseudo','bytes'].includes(pane)||(!r.wat&&pane==='code')))analyzeWasm(r);
   const displayed=listing(r,pane);
   const details=pane==='details',shell=pane==='r2';
   if(shell!==($('terminal').parentElement===$('r2-shell'))){
@@ -498,15 +524,18 @@ function renderAnalysis(){
   $('analysis').hidden=details||shell;
   if(shell)$('download').hidden=true;
   if(!r){$('analysis').textContent='Build a source file or select a binary.';return;}
-  for(const [key,value] of [['Mode',r.mode],['Exit',r.guestRunMs==null?undefined:r.exit],['Tool',r.tool],['Compiler',r.buildMs==null?null:r.buildMs.toFixed(2)+' ms'],['Guest build',r.guestBuildMs==null?null:r.guestBuildMs.toFixed(2)+' ms'],['Guest run',r.guestRunMs==null?null:r.guestRunMs.toFixed(2)+' ms'],['Guest request',r.guestWallMs==null?null:r.guestWallMs.toFixed(2)+' ms'],['Wall',r.wallMs==null?null:r.wallMs.toFixed(2)+' ms'],['Setup',r.setupMs==null?null:r.setupMs.toFixed(2)+' ms'],['Run',r.runMs==null?null:r.runMs.toFixed(3)+' ms'],['Binary',r.bytes?.length+' B'],['Instructions',r.instructions],['Exports',r.functions?.length]]){if(value==null)continue;const s=document.createElement('span');s.textContent=key+' · '+value;$('metrics').append(s);}
+  for(const [key,value] of [['Mode',r.mode],['Exit',r.guestRunMs==null?undefined:r.exit],['Tool',r.tool],['Compiler',r.buildMs==null?null:r.buildMs.toFixed(2)+' ms'],['Guest build',r.guestBuildMs==null?null:r.guestBuildMs.toFixed(2)+' ms'],['Guest run',r.guestRunMs==null?null:r.guestRunMs.toFixed(2)+' ms'],['Guest request',r.guestWallMs==null?null:r.guestWallMs.toFixed(2)+' ms'],['Queued',r.queuedMs==null?null:r.queuedMs.toFixed(0)+' ms'],['Wall',r.wallMs==null?null:r.wallMs.toFixed(2)+' ms'],['Setup',r.setupMs==null?null:r.setupMs.toFixed(2)+' ms'],['Run',r.runMs==null?null:r.runMs.toFixed(3)+' ms'],['Binary',r.bytes?.length+' B'],['Instructions',r.instructions],['Exports',r.functions?.length]]){if(value==null)continue;const s=document.createElement('span');s.textContent=key+' · '+value;$('metrics').append(s);}
   if(displayed||details||shell)return;
+  if((r.r2Target||r.analysisError)&&(pane!=='code'||!r.wat)){
+    $('analysis').textContent=r.analysisError||'Analyzing Wasm with radare2…';return;
+  }
   const missing=r.tool==='r2'?'r2 found no function here. Try r2 /tmp/program in the Linux shell.':
     r.text?'This target emits text. Select a binary output for r2 analysis.':'No r2 analysis for this file.';
   $('analysis').textContent=pane==='pseudo'?r.pseudo||missing:
     pane==='asm'?r.disassembly:r.wat||r.disassembly||missing;
 }
 function showAnalysis(name){
-  if(name==='r2'&&shellWorker&&result!==r2Result){
+  if(name==='r2'&&shellWorker&&result?.bytes!==r2Result?.bytes){
     alert('A Linux session is open. Close it explicitly before opening a new artifact in r2. Its files and current program are preserved.');
     return;
   }
@@ -673,9 +702,13 @@ function updateBuildStatus(){
 const live=autoBuild({
   canStart:canAutoBuild,delay:()=>Number(delay.value),
   changed:updateBuildStatus,
-  async build(at){
-    const context=buildContext(false,true,at);
-    try{return {value:await compile(context),context};}
+  async build(queuedAt){
+    const context=buildContext(false,true);
+    try{
+      const value=await compile(context);
+      if(value)value.queuedMs=context.at-queuedAt;
+      return {value,context};
+    }
     catch(e){throw Object.assign(e,{context});}
   },
   complete({value,context}){
@@ -738,21 +771,24 @@ async function guestBuild(context){
   const {automatic,preset,run,project,path,write}=context;
   const {id:target,flags}=preset;
   if(!vmAvailable)throw Error('Compiler unavailable: prepare the browser toolchain, start npm start or import a Wasm module.');
-  if(automatic){
+  if(automatic||preset.os==='wasm'){
     if(liveWorker&&liveRam!==ram.value)stopLiveGuest();
     if(!liveWorker){liveRam=ram.value;liveWorker=vmWorker();write('Booting reusable RISC-V Linux…\n');}
     const controller=liveController=new AbortController();
+    const signal=context.signal?AbortSignal.any([controller.signal,context.signal]):controller.signal;
     let result;
     try{
       result=await workerCall(liveWorker,{action:'live-build',base:vmBase,files:project,path,target,flags,run:false},
-        controller.signal,120000,write,undefined,true);
+        signal,120000,write,undefined,true);
     }catch(e){
-      const stopped=controller.signal.aborted;
+      const stopped=signal.aborted;
       stopLiveGuest();
       throw Object.assign(e,{liveUnavailable:!stopped});
     }
     finally{liveController=null;}
     if(result.failed)throw Error(result.failed);
+    if(preset.os==='wasm'&&!result.tool)result.r2Target=target;
+    if(!automatic)write('\nGuest build: '+result.guestBuildMs.toFixed(2)+' ms\n');
     return result;
   }
   write('Booting isolated RISC-V Linux…\n');
@@ -769,7 +805,7 @@ async function guestBuild(context){
 }
 function buildContext(run,automatic,at=performance.now(),signal){
   const path=buildPath(),project=new Map(snapshot()),preset=selection();
-  const context={path,project,preset,run,automatic,at,signal,output:''};
+  const context={path,project,preset,run,automatic,at,signal,revision,output:''};
   context.write=text=>{
     // Keep diagnostics bounded; auto-build must not touch the live terminal.
     context.output=(context.output+cleanText(text)).slice(-131072);
@@ -835,16 +871,23 @@ async function build(run=false,automatic=false) {
   const {signal}=controller;
   manualRun=run;automaticRun=automatic;
   live.cancel();
-  // Release the reusable build guest before an uncached manual build/run.
-  if(!cached)stopLiveGuest();
+  // Wasm runs in the browser, so its compiler guest can stay parked.
+  if(!cached&&(packageMode()||selection().os!=='wasm'))stopLiveGuest();
   controls();
   const context=buildContext(run,false,performance.now(),signal);
   context.cached=cached;
   if(!cached){diagnostics('');buildMarks=[];showBuildDiagnostics([],files);markEditor();}
   try{
     // Do not race the single-request HTTP compiler with a superseded auto-build.
-    await live.drain();
+    if(!backend&&live.running)signal.addEventListener('abort',stopLiveGuest,{once:true});
+    const finished=await live.drain();
+    signal.removeEventListener('abort',stopLiveGuest);
     if(signal.aborted)return;
+    // Run clicked during the current auto-build can use its unpublished artifact.
+    if(!cached&&run&&!backend&&finished?.context.revision===version&&isWasm(finished.value?.bytes)){
+      context.cached=finished.value;
+      context.write(finished.context.output);
+    }
     if(run&&$('run').title)throw Error($('run').title);
     let r;
     if(packageMode()){
@@ -865,6 +908,9 @@ async function build(run=false,automatic=false) {
     if(signal.aborted||version!==revision)return;
     buildError='';if(!cached){diagnostics(context.output);publishDiagnostics(context);}
     if(r){
+      if(cached?.r2Target&&result?.bytes===r.bytes&&!result.r2Target){
+        r={...result,frame:r.frame,runMs:r.runMs,setupMs:r.setupMs};
+      }
       setResult(r);buildLog(`${r.bytes.length} bytes · ${r.mode}\n`);
       if(!automatic&&!run&&document.body.dataset.view==='output')showPanel('inspect');
     }
@@ -964,8 +1010,11 @@ $('sync-shell').onclick=async()=>{
     if(worker===shellWorker){syncBusy=false;$('sync-shell').textContent='Sync';controls();}
   }
 };
-function queryR2(cmd) {
+async function queryR2(cmd) {
   if(!result)return log('Build an object or executable first.');
+  const bytes=result.bytes;
+  await analyzeWasm(result);
+  if(result?.bytes!==bytes)return;
   const output=cmd==='afl'?result.afl:cmd==='pdc'||cmd==='pdco'?result.pseudo:result.tool==='r2'?result.disassembly:null;
   log(output||'No r2 output for this build. Check radare2 is installed and the target has machine code.');
 }

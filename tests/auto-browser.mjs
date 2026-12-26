@@ -39,6 +39,7 @@ try{
   assert.ok(await page.isVisible('#run'));
   await waitN(1);await fresh();
   assert.match(await page.locator('#metrics').innerText(),/Compiler · 1.25 ms/);
+  assert.match(await page.locator('#metrics').innerText(),/Queued · \d+ ms/);
   assert.match(await page.locator('#metrics').innerText(),/Wall · .* ms/);
   const editor=page.locator('.cm-content');
   await editor.focus();await page.keyboard.press('ControlOrMeta+End');

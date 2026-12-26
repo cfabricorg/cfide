@@ -9,6 +9,14 @@ function request(files,path,preset,run,artifact,rpc,pkg=false){
   const size=(rpc||artifact)?.length||0;
   if(size>MAX_BYTES)throw Error('Guest artifact exceeds 16 MiB');
   const bytes=new Uint8Array(!preset&&!rpc?SYNC_DISK:EXCHANGE+Math.ceil(size/512)*512), view=new DataView(bytes.buffer);
+  if(preset&&artifact){
+    if(preset.os!=='wasm'||!size)throw Error('Expected a Wasm artifact');
+    bytes.set(encoder.encode('CFA1'));
+    view.setUint32(4,size,true);
+    bytes.set(encoder.encode(preset.id),20);
+    bytes.set(artifact,HEADER);
+    return bytes;
+  }
   bytes.set(encoder.encode(pkg?'CFP1':rpc?'CFL1':preset?'CFQ2':'CFS1'));
   view.setUint32(4,preset?preset.mask:size,true);
   view.setUint32(8,+(run&&(pkg||preset?.os==='native')),true);
@@ -188,11 +196,15 @@ self.onmessage=async({data})=>{
             if(!live)throw Error(error);
             reply={failed:error};
           }else{
-            const end=x+HEADER+size,bytes=instance.HEAPU8.slice(x+HEADER,end);
-            try{checkArtifact(preset,bytes);}catch(e){if(!live)throw e;reply={failed:e.message};}
+            const end=x+HEADER+size;
             const length=view.getUint32(36,true);
             const transcript=length&&length<=1048576?decoder.decode(instance.HEAPU8.subarray(end,end+length)):'';
             const analysis=length<1048576||transcript.includes('\n__CFIDE_OPS__\n')?parseR2(transcript):{};
+            if(data.action==='inspect'){
+              self.postMessage({analysis});return;
+            }
+            const bytes=instance.HEAPU8.slice(x+HEADER,end);
+            try{checkArtifact(preset,bytes);}catch(e){if(!live)throw e;reply={failed:e.message};}
             reply=reply||{...analysis,bytes,name:preset.os==='native'&&preset.runnable?'program.rv64':preset.name,
               mode:'Emulated RV64 compiler → '+(preset.os==='native'?'RV64 · Linux':preset.arch+' · '+preset.os),guestWallMs:performance.now()-t0,
               guestBuildMs:Number(view.getBigUint64(16,true))/1e6,

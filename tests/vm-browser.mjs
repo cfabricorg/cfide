@@ -66,8 +66,10 @@ try {
   await page.waitForFunction(()=>document.querySelector('#lsp-status').textContent.includes('0 diagnostics'),null,{timeout:90000});
   assert.match(await page.locator('#lsp-results').innerText(),/main/);
   await run(/Sum = 5050/);
+  assert.doesNotMatch(await page.locator('#metrics').textContent(),/Tool · r2/);
   const pane=async name=>{
     await page.locator('[data-pane='+name+']').click();
+    if(name==='asm')await page.locator('#analysis button.offset').first().waitFor({timeout:60000});
     return page.innerText('#analysis');
   };
   async function checkMappedInstruction(){
@@ -222,14 +224,20 @@ try {
   await page.click('#build');
   await page.waitForFunction(()=>document.querySelector('#build-status').textContent==='Up to date',null,{timeout:120000});
   assert.match(await pane('code'),/module scale /);
+  await page.selectOption('#examples','examples/sunset.c');
+  await page.click('#run');
+  await page.waitForFunction(()=>!document.querySelector('#run').disabled);
   await page.selectOption('#examples','examples/mandelbrot.c');
   await page.click('#run');
+  await page.waitForFunction(()=>!document.querySelector('#run').disabled);
   await page.locator('#screen').waitFor({timeout:60000});
   assert.equal(await page.locator('#screen').evaluate(canvas=>{
     const ctx=canvas.getContext('2d');
     return canvas.width===512&&canvas.height===352&&ctx.getImageData(0,0,1,1).data[2]>150&&
       ctx.getImageData(256,176,1,1).data[2]<40;
   }),true);
+  assert.doesNotMatch(await page.locator('#metrics').textContent(),/Tool · r2/);
+  assert.doesNotMatch(await page.locator('#build-output').textContent(),/Booting/);
   assert.match(await pane('asm'),/0x/);
   await page.click('[data-console=build]');assert.ok(await page.isHidden('#screen'));
   await page.click('[data-console=image]');
