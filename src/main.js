@@ -381,7 +381,10 @@ function open(path,changed=false,keepEntry=false){
           $('find-actions').hidden=!searchPanelOpen(u.state);
           $('find-analyze').disabled=!lspLanguage(path)||(!backend&&!vmAvailable)||!!job;
         }
-        if(!u.docChanged)return;
+        if(!u.docChanged){
+          if(u.selectionSet)followCursor();
+          return;
+        }
         for(const tr of u.transactions)for(const e of tr.effects)if(e.is(relatedFiles)){
           for(const {file,before,after} of e.value)if(files.get(file)===before)files.set(file,after);
         }
@@ -392,6 +395,7 @@ function open(path,changed=false,keepEntry=false){
       })
     ]}));
     markEditor();
+    if(!keepEntry)followCursor();
   }else{
     previewBinary();
     setResult({bytes:data,name:path,mode:'Imported binary'});
@@ -619,6 +623,7 @@ function setResult(value){
     if(!automaticRun||!shellWorker||consoleView!=='terminal')showConsole('image');
   }
   renderAnalysis();
+  followCursor();
 }
 // Measure the pane itself, including when a split divider moves.
 function preview(id,getBytes){
@@ -649,6 +654,10 @@ function applyTheme(){
 }
 applyTheme();
 const listing=inspector(setting,showAnalysis,showSource);
+function followCursor(){
+  if(result?.sources&&resultRevision===revision&&!$('editor').hidden)
+    listing.follow(active,editor.state.doc.lineAt(editor.state.selection.main.head).number);
+}
 const panes=[...document.querySelectorAll('[data-pane]')];
 function renderAnalysis(){
   const r=result;
@@ -662,7 +671,7 @@ function renderAnalysis(){
   }
   for(const b of panes)b.classList.toggle('selected',b.dataset.pane===pane);
   if(r?.r2Target&&(['asm','pseudo','bytes'].includes(pane)||(!r.wat&&pane==='code')))analyzeWasm(r);
-  const displayed=listing(r,pane);
+  const displayed=listing.render(r,pane);
   const details=pane==='details',shell=pane==='r2';
   if(shell!==($('terminal').parentElement===$('r2-shell'))){
     $(shell?'r2-shell':'output').append($('terminal'),$('keys'));
@@ -906,6 +915,7 @@ function publishDiagnostics(context,error){
   buildMarks=list;showBuildDiagnostics(list,project);markEditor();
 }
 function invalidate() {
+  if(result?.sources&&resultRevision===revision)listing.follow(null);
   revision++;
   buildMarks=[];lspMarks=[];const version=revision;queueMicrotask(()=>{if(revision===version){clearSource();markEditor();}});
   job?.abort();

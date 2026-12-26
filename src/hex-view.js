@@ -160,6 +160,7 @@ export function hexView(output,onSelection,onASM,onCursor){
     else if(active&&output.clientWidth!==widthDrawn)draw();
   }).observe(output);
   return {
+    range,
     reset(data,mapping){bytes=data;map=mapping;page=0;anchor=cursor=null;widthDrawn=undefined;extend.ariaPressed='false';},
     show(visible){
       active=visible;toolbar.hidden=!active;output.classList.toggle('hex-view',active);
@@ -170,9 +171,13 @@ export function hexView(output,onSelection,onASM,onCursor){
       else{output.removeAttribute('tabindex');output.removeAttribute('aria-label');}
     },
     selectRange(r){
+      const previous=page;
       if(r){anchor=r.start;cursor=r.end-1;page=Math.floor(r.start/PAGE)*PAGE;}
       else anchor=cursor=null;
-      if(active){draw();if(r)reveal(r.start);}
+      if(active){
+        if(previous!==page)draw();else paintSelection();
+        if(r)reveal(r.start);
+      }
     }
   };
 }

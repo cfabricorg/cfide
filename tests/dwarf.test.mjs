@@ -29,12 +29,20 @@ test('CFabric DWARF tracks file offsets, relocated PCs and included files',{skip
       for(let i=0;i<size;i++){
         const row=lines.offset(paddr+i);
         assert.equal(lines.address(vaddr+i),row);
-        if(row)locations.add(row.path);
+        if(row){
+          locations.add(row.path);
+          const first=lines.source(row.path,row.line);
+          assert.ok(first.offset<=paddr+i);
+          assert.equal(lines.offset(first.offset),lines.address(first.addr));
+          assert.equal(lines.offset(first.offset).path,row.path);
+          assert.equal(lines.offset(first.offset).line,row.line);
+        }
       }
     }
     assert.deepEqual(locations,new Set(['lib/add.h','main.c']),arch);
     assert.equal(lines.address(0),undefined);
     assert.equal(lines.offset(0),undefined);
+    assert.equal(lines.source('main.c',2),undefined);
     assert.equal(dwarfLines(bytes,'other.c'),undefined);
     assert.equal(dwarfLines(bytes.subarray(0,bytes.length/2),'main.c'),undefined);
   }

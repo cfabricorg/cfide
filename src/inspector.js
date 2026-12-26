@@ -5,13 +5,46 @@ import {hexView} from './hex-view.js';
 const row=/^([\s│┌└┐┘├┤┬┴┼─╎╭╰<>┊┆┈]*)(0x[\da-f]+)\s+(?:(\|)\s?|([\da-f]+(?:\.\.)?)\s+)?/i;
 const tokens=/0x[\da-f]+|[\w.$@]+|"(?:[^"\\]|\\.)*"|\/\/|;/gi;
 
-export function inspector(setting,showPane,showSource){
+export function inspector(setting,showPane,revealSource){
   const $=id=>document.getElementById(id);
   const output=$('analysis'),selector=$('function'),bar=$('view-options');
   const wide=!matchMedia('(max-width:760px)').matches;
   const lines=setting('lines',wide,draw),bytes=setting('bytes',wide,draw);
   const names=new Map(),locations=new Map(),functions=new Map();
   let current,selected,pseudo,focus,map,ranges=[],hits=[],chosen;
+  let followed;
+  function showSource(location){
+    followed=null;
+    revealSource(location);
+  }
+  function follow(path,line){
+    if(!current?.sources)return;
+    const next=current.sources.source(path,line);
+    if(next&&next===followed)return;
+    if(!next&&!followed&&!focus&&!hex.range())return;
+    followed=next;
+    focus=next?.addr;
+    const previous=selected;
+    selected=locations.get(focus)||selected;
+    chosen=ranges.find(r=>r.view===selected&&r.addr===focus);
+    hits=chosen?[chosen]:[];
+    hex.selectRange(next&&{start:next.offset,end:next.offset+1});
+    if(!output.classList.contains('listing'))return;
+    if(previous!==selected)return draw();
+    // Keep the listing DOM intact while moving within a function.
+    if(selected)updateAction();
+    for(const el of output.querySelectorAll('.current'))el.classList.remove('current');
+    if(!next)return;
+    const matches=output.querySelectorAll('[data-source-offset="'+next.offset+'"]');
+    for(const el of matches)el.classList.add('current');
+    if(matches.length)output.scrollTop=matches[0].offsetTop-output.clientHeight/3;
+  }
+  function mapSource(el,source){
+    if(!source)return false;
+    const position=current.sources.source(source.path,source.line);
+    el.dataset.sourceOffset=position.offset;
+    return position===followed;
+  }
   const action=document.createElement('button');
   action.textContent='Show bytes';action.hidden=true;
   const notice=document.createElement('span');notice.className='mapping-status';
@@ -46,19 +79,20 @@ export function inspector(setting,showPane,showSource){
     focus=addr;
     chosen=ranges.find(r=>r.view===selected&&r.addr===addr);
     hits=chosen?[chosen]:[];hex.selectRange(chosen);
-    updateAction();
     showSource(current.sources?.address(addr));
+    updateAction();
     for(const el of output.querySelectorAll('.instruction[data-addr]'))el.classList.toggle('current',el.dataset.addr===addr);
   }
   function updateAction(){
     action.hidden=pseudo||!focus;action.disabled=!chosen;
     pseudoAction.hidden=pseudo||!focus;
-    notice.textContent=pseudo||!focus?'':chosen?'File '+offsetText(chosen.start)+'–'+offsetText(chosen.end-1)+(chosen.relocated?' · relocated bytes differ':''):'No verified file mapping';
+    notice.textContent=followed?'File '+offsetText(followed.offset)+' · 0x'+current.bytes[followed.offset].toString(16).padStart(2,'0'):
+      pseudo||!focus?'':chosen?'File '+offsetText(chosen.start)+'–'+offsetText(chosen.end-1)+(chosen.relocated?' · relocated bytes differ':''):'No verified file mapping';
   }
   function reset(result){
     names.clear();locations.clear();functions.clear();
     selector.replaceChildren();
-    selected=focus=chosen=null;hits=[];
+    selected=focus=chosen=followed=null;hits=[];
     map=binaryMap(result?.bytes,result?.metadata);
     const shown=new Map();
     hex.reset(result?.bytes,map);
@@ -76,6 +110,7 @@ export function inspector(setting,showPane,showSource){
     current=result;
   }
   function navigate(addr,other=false){
+    followed=null;
     if(!(other&&addr===focus&&selected))selected=locations.get(addr);
     focus=addr;hits=[];chosen=null;
     const wantPseudo=other?!pseudo:pseudo;
@@ -107,7 +142,7 @@ export function inspector(setting,showPane,showSource){
   // The local compiler can fall back to objdump without an r2 instruction index.
   function drawObjdump(){
     const fragment=document.createDocumentFragment();
-    let section;
+    let section,target;
     for(const line of current.disassembly.split('\n')){
       const heading=line.match(/^Disassembly of section (?:__TEXT,)?(.+):$/);
       if(heading)section=heading[1];
@@ -116,6 +151,9 @@ export function inspector(setting,showPane,showSource){
       if(source){
         fragment.append(match[1]);
         const button=span(fragment,'offset',match[2],match[2]);
+        if(mapSource(button,source)){
+          target??=button;button.classList.add('current');
+        }
         button.title=source.path+':'+source.line;
         button.onclick=()=>showSource(source);
         fragment.append(line.slice(match[1].length+match[2].length));
@@ -123,6 +161,7 @@ export function inspector(setting,showPane,showSource){
       fragment.append('\n');
     }
     output.replaceChildren(fragment);
+    if(target)output.scrollTop=target.offsetTop-output.clientHeight/3;
   }
   function body(parent,text,asm){
     let pos=0,comment=false;
@@ -178,8 +217,11 @@ export function inspector(setting,showPane,showSource){
         el.append('  ');
         if(!pseudo&&bytes.checked&&raw)span(el,'raw',raw.padEnd(14)+' ');
         body(el,line.slice(match[0].length),!pseudo);
-        if(focus===addr&&!target)target=el;
-        if(focus===addr||!pseudo&&highlighted.has(addr))el.classList.add('current');
+        const matchSource=mapSource(el,source);
+        if(followed?matchSource:focus===addr||!pseudo&&highlighted.has(addr)){
+          if(!target)target=el;
+          el.classList.add('current');
+        }
       }else{
         body(el,lines.checked||pseudo?line:line.replace(/^[\s│┌└─╎<>]+/,''),false);
       }
@@ -189,7 +231,7 @@ export function inspector(setting,showPane,showSource){
     output.scrollTop=target?target.offsetTop-output.clientHeight/3:0;
     output.scrollLeft=0;
   }
-  return (result,pane)=>{
+  function render(result,pane){
     if(current!==result)reset(result);
     pseudo=pane==='pseudo';
     const bytesVisible=pane==='bytes'&&!!result?.bytes;
@@ -203,5 +245,6 @@ export function inspector(setting,showPane,showSource){
     $('columns').hidden=pseudo;
     draw();
     return true;
-  };
+  }
+  return {render,follow};
 }

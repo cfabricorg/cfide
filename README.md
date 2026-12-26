@@ -8,6 +8,8 @@ The first build downloads about 17 MB. Compilation happens locally. Projects sta
 
 Open the **☰** menu next to Run to choose the platform, architecture, output and compiler flags. Press **Cmd+S** (Ctrl+S on Linux and Windows) in the editor to save locally and build the project.
 
+For targets with debug information, enable **Flags → -g** and build. Moving the source cursor highlights matching disassembly and pseudocode rows. The hex view selects the first byte emitted for the line. Lines without a mapping have no highlight.
+
 ## Find and refactor
 
 Right-click a symbol, file, tab, instruction, byte or terminal to see actions for that item. **Shift+F10** opens the menu from the keyboard.

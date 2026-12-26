@@ -186,7 +186,17 @@ export function dwarfLines(bytes,entry,metadata){
       const row=rows[lo];
       if(row&&row.start<=n)return row;
     }
-    return {address:(addr,section)=>find('va',Number(addr),section),offset:pos=>find('start',pos)};
+    // A line may emit several runs. Follow the first one in file order.
+    const files=new Map();
+    for(const text of texts)for(const row of text.rows){
+      if(!files.has(row.path))files.set(row.path,new Map());
+      const byLine=files.get(row.path),offset=text.start+row.start;
+      if(!byLine.has(row.line)||byLine.get(row.line).offset>offset){
+        byLine.set(row.line,{offset,addr:'0x'+(text.va+row.start).toString(16)});
+      }
+    }
+    return {address:(addr,section)=>find('va',Number(addr),section),offset:pos=>find('start',pos),
+      source:(path,line)=>files.get(path)?.get(line)};
   }catch{
     // Missing, unsupported or truncated debug data must not break inspection.
   }

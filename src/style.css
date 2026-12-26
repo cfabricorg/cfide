@@ -181,7 +181,7 @@ header{--menu-y:52px}
 .listing button:is(:hover,:focus-visible){text-decoration:underline}
 .instruction{display:inline-block;min-width:100%;vertical-align:top}
 .instruction:hover,.instruction.current{background:#ffffff0b}
-.instruction.current{box-shadow:inset 2px 0 var(--accent)}
+.instruction.current,.listing button.offset.current{box-shadow:inset 2px 0 var(--accent);background:color-mix(in srgb,var(--accent) 21%,transparent)}
 .instruction .offset{color:var(--cyan)}
 .instruction .flow,.instruction .raw,.instruction .comment{color:var(--muted)}
 .instruction .comment{font-style:italic}

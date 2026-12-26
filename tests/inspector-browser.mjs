@@ -126,6 +126,18 @@ try{
     const cell=n=>page.locator('.hex-cell[data-offset="'+n+'"]').first();
     const offsets=page.locator('#analysis button.offset');
     const tool=await page.locator('#metrics').textContent();
+    const source=page.locator('.cm-line');
+    await source.filter({hasText:'int sum = 0'}).click();
+    if(tool.includes('Tool · r2')){
+      assert.match(await page.locator('.instruction.current .offset').first().getAttribute('title'),/main.c:4/);
+      await page.click('[data-pane=pseudo]');
+      await source.filter({hasText:'return 0'}).click();
+      assert.match(await page.locator('.instruction.current .offset').first().getAttribute('title'),/main.c:8/);
+      assert.match(await page.innerText('.mapping-status'),/File 0x[0-9a-f]+ · 0x[0-9a-f]{2}/);
+      await page.click('[data-pane=code]');
+    }else if(tool.includes('Tool · objdump')){
+      assert.match(await page.locator('.offset.current').getAttribute('title'),/main.c:4/);
+    }
     if(/Tool · (r2|objdump)/.test(tool)){
       await offsets.first().click();
       assert.match(await highlight.innerText(),/int sum = 0/);
@@ -137,6 +149,12 @@ try{
       assert.equal(await page.locator('[data-pane=code]').getAttribute('class'),'selected');
     }
     await page.click('[data-pane=bytes]');
+    await source.filter({hasText:'int sum = 0'}).click();
+    assert.match(await page.innerText('.hex-status'),/1 B .*main.c:4/);
+    await page.keyboard.press('ArrowDown');
+    assert.match(await page.innerText('.hex-status'),/main.c:5/);
+    await source.filter({hasText:'#include'}).click();
+    assert.equal(await page.locator('.hex-selected').count(),0);
     await cell(0).click();
     assert.equal(await highlight.count(),0);
     const start=Number(await page.locator('.hex-code[data-offset]').first().getAttribute('data-offset'));
@@ -146,8 +164,9 @@ try{
     assert.equal(await highlight.count(),0);
     await page.locator('.hex-offset').filter({hasText:'0x'+start.toString(16).padStart(8,'0')}).click();
     assert.match(await highlight.innerText(),/int sum = 0/);
-    await page.locator('.cm-content').focus();
+    await source.filter({hasText:'return 0'}).click();
     await page.keyboard.insertText(' ');
+    assert.equal(await page.locator('.hex-selected').count(),0);
     await cell(start).click();
     assert.equal(await highlight.count(),0);
     assert.deepEqual(errors,[]);
