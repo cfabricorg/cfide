@@ -189,6 +189,13 @@ static NSString *FirstLineWithPrefix(NSPipe *pipe, NSTimeInterval timeout) {
                 completionHandler:nil];
 }
 
+- (void)changeTextSize:(NSMenuItem *)sender {
+  if (self.window.attachedSheet) return;
+  NSString *script = [NSString stringWithFormat:
+      @"window.dispatchEvent(new CustomEvent('cfide-font-size',{detail:%ld}))", (long)sender.tag];
+  [self.webView evaluateJavaScript:script completionHandler:nil];
+}
+
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
   NSMenu *bar = [[NSMenu alloc] init];
   NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"cfide"];
@@ -197,6 +204,19 @@ static NSString *FirstLineWithPrefix(NSPipe *pipe, NSTimeInterval timeout) {
   NSMenu *fileMenu = [[NSMenu alloc] initWithTitle:@"File"];
   [bar addItemWithTitle:@"File" action:nil keyEquivalent:@""].submenu = fileMenu;
   [fileMenu addItemWithTitle:@"Close File" action:@selector(closeFile:) keyEquivalent:@"w"].target = self;
+  NSMenu *viewMenu = [[NSMenu alloc] initWithTitle:@"View"];
+  [bar addItemWithTitle:@"View" action:nil keyEquivalent:@""].submenu = viewMenu;
+  for (NSString *key in @[@"+", @"=", @"-", @"0"]) {
+    NSInteger step = [key isEqual:@"0"] ? 0 : [key isEqual:@"-"] ? -1 : 1;
+    NSString *title = step == 0 ? @"Actual Size" : step < 0 ? @"Make Text Smaller" : @"Make Text Bigger";
+    NSMenuItem *item = [viewMenu addItemWithTitle:title action:@selector(changeTextSize:) keyEquivalent:key];
+    item.target = self;
+    item.tag = step;
+    if ([key isEqual:@"="]) {
+      item.hidden = YES;
+      item.allowsKeyEquivalentWhenHidden = YES;
+    }
+  }
   NSApp.mainMenu = bar;
 
   NSRect frame = NSMakeRect(0, 0, 1180, 780);

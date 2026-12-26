@@ -174,6 +174,21 @@ try{
   await ex('find return');
   await page.waitForSelector('.cm-search input[name=search]');
   assert.equal(await page.inputValue('.cm-search input[name=search]'),'return');
+  await page.addInitScript(()=>{
+    window.webkit={messageHandlers:{cfideHost:{postMessage(){}}}};
+    localStorage.setItem('cfide.font-size','15');
+  });
+  await page.reload();
+  await editor.waitFor();
+  const resize=step=>page.evaluate(detail=>{
+    window.dispatchEvent(new CustomEvent('cfide-font-size',{detail}));
+    return ['.cm-editor','#analysis','#terminal .xterm-rows'].map(selector=>
+      getComputedStyle(document.querySelector(selector)).fontSize);
+  },step);
+  assert.deepEqual(await resize(1),['15px','13px','16px']);
+  assert.deepEqual(await resize(-1),['14px','12px','15px']);
+  assert.deepEqual(await resize(-1),['13px','11px','14px']);
+  assert.deepEqual(await resize(0),['14px','12px','15px']);
   assert.deepEqual(errors,[]);
   console.log('Editor: local references, rename, multi-file undo and CFLSP navigation');
 }finally{

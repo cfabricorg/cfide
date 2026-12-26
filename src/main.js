@@ -70,10 +70,12 @@ const ram=setting('vm-ram',384,()=>{if(!live.running&&!job)stopLiveGuest();});
 const delay=setting('build-delay',2000,()=>live.wake());
 const accent=setting('accent','blue',()=>document.documentElement.dataset.accent=accent.value);
 document.documentElement.dataset.accent=accent.value;
-const font=setting('font-size',matchMedia('(max-width:760px)').matches?11:12,()=>{
-  term.options.fontSize=programTerm.options.fontSize=Number(font.value);
+let fontOffset=0;
+const font=setting('font-size',matchMedia('(max-width:760px)').matches?11:12,applyTerminalFont);
+function applyTerminalFont(){
+  term.options.fontSize=programTerm.options.fontSize=Math.max(9,Number(font.value)+fontOffset);
   fitTerminal();fitProgram();
-});
+}
 const term=new Terminal({convertEol:true,fontSize:Number(font.value),theme:{background:'#101619',foreground:'#e4ecec',cursor:'#9ee3a8'}});
 const fit=new FitAddon(); term.loadAddon(fit); term.open($('terminal'));
 const programTerm=new Terminal({convertEol:true,fontSize:Number(font.value),theme:term.options.theme});
@@ -648,6 +650,14 @@ function preview(id,getBytes){
   return ()=>paint(true);
 }
 const previewBinary=preview('binary-preview',()=>files.get(active));
+if(macHost)window.addEventListener('cfide-font-size',({detail:step})=>{
+  fontOffset=step?Math.max(-3,Math.min(16,fontOffset+step)):0;
+  document.documentElement.style.setProperty('--font-offset',fontOffset+'px');
+  editor.requestMeasure();
+  applyTerminalFont();
+  if(!$('binary-preview').hidden)previewBinary();
+  if($('analysis').classList.contains('hex-view'))renderAnalysis();
+});
 const themeSelect=setting('theme','onedark',applyTheme);
 function applyTheme(){
   $('inspect').dataset.theme=themeSelect.value;
