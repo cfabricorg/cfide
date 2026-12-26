@@ -14,7 +14,7 @@ const microNames={
 // Compound suffixes distinguish profiles that share a source extension.
 const presets={
   dyn:'native/Host/Executable','micro.lua':'wasm/wasm32/MicroLua',
-  hc:'native/Host/Direct run','vm.wren':'native/Host/Wren VM',
+  'vm.wren':'native/Host/Wren VM',
   'native.wren':'native/Host/Native Wren executable','micro.py':'wasm/wasm32/MicroPython'
 };
 const graphics=['mandelbrot.c','sunset.c','sierpinski.c'];

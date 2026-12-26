@@ -43,9 +43,10 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
     'pairs.jl':'28','powers.d':'243','product.cs':'120','sequence.bas':'15\n31\n63\n127\n255',
     'sum.pas':'325','volume.odin':'343','stdin.ts':'Enter a letter:\nCharacter code: 67',
     'stdin.py':'Name? Hello CF','fib.lisp':'55','cube.tforth':'125'};
-  Object.assign(printed,{'answer.rb':'42','digits.micro.lua':'15','scale.micro.py':'44','triangle.v':'78',
+  Object.assign(printed,{'table.hc':'1 times 7 = 7\n2 times 7 = 14\n3 times 7 = 21\n4 times 7 = 28',
+    'answer.rb':'42','digits.micro.lua':'15','scale.micro.py':'44','triangle.v':'78',
     'line.c':'Name? Hello CF','multiply.s':''});
-  const presets={'table.hc':'native/Host/Direct run','list.vm.wren':'native/Host/Wren VM',
+  const presets={'list.vm.wren':'native/Host/Wren VM',
     'savings.dyn':'native/Host/Executable','shared.native.wren':'native/Host/Native Wren executable',
     'scale.micro.py':'wasm/wasm32/MicroPython','digits.micro.lua':'wasm/wasm32/MicroLua'};
   for(const [path,data] of files){
@@ -58,7 +59,7 @@ test('compile and run the example picker programs',{skip:!cf},async()=>{
     if(name==='stdin.ts')request.files.push(['examples/stdio/Stdio.ts',(await readFile('examples/stdio/Stdio.ts')).toString('base64')]);
     const result=await buildProject(request,{cf,r2:'missing-cfide-r2',allowNativeRun:true});
     if(target.direct){
-      assert.equal(result.programOutput.trim(),name==='table.hc'?'1 times 7 = 7\n2 times 7 = 14\n3 times 7 = 21\n4 times 7 = 28':'1, 4, 9, 16',name);
+      assert.equal(result.programOutput.trim(),'1, 4, 9, 16',name);
       assert.equal(result.exit,0);
       continue;
     }
